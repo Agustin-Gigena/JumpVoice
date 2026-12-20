@@ -21,6 +21,7 @@ internal fun capabilityMessage(capability: Capability): Int = when (capability) 
     Capability.BLE_L2CAP -> R.string.permission_ble_disabled
     Capability.WIFI_DIRECT -> R.string.permission_wifi_direct_disabled
     Capability.NOTIFICATIONS -> R.string.permission_notifications_disabled
+    Capability.CAMERA -> R.string.permission_camera_disabled
 }
 
 @Composable

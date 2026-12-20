@@ -11,6 +11,7 @@ enum class Capability {
     BLE_L2CAP,
     WIFI_DIRECT,
     NOTIFICATIONS,
+    CAMERA,
 }
 
 data class CapabilityState(
@@ -48,7 +49,11 @@ object PermissionCatalog {
         }
         Capability.NOTIFICATIONS ->
             if (sdk >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+        Capability.CAMERA -> listOf(Manifest.permission.CAMERA)
     }
+
+    fun allRuntimeRequirements(sdk: Int): List<String> =
+        Capability.entries.flatMap { required(it, sdk) }.distinct()
 
     fun state(capability: Capability, sdk: Int, granted: Set<String>): CapabilityState {
         val required = required(capability, sdk)
@@ -63,6 +68,9 @@ object PermissionCatalog {
 
     fun missingForArming(sdk: Int, granted: Set<String>): List<String> =
         armingRequirements(sdk).filterNot { it in granted }
+
+    fun missingForInitialSetup(sdk: Int, granted: Set<String>): List<String> =
+        allRuntimeRequirements(sdk).filterNot { it in granted }
 }
 
 class AndroidRuntimePermissions(

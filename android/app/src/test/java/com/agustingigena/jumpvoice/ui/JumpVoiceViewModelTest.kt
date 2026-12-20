@@ -147,7 +147,8 @@ class JumpVoiceViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("android.permission.BLUETOOTH_CONNECT"), viewModel.state.value.armMissingPermissions)
-        assertEquals(5, viewModel.state.value.permissions.size)
+        assertEquals(6, viewModel.state.value.permissions.size)
+        assertTrue(viewModel.state.value.permissions.any { it.capability == Capability.CAMERA })
         assertTrue(viewModel.state.value.permissions.any { !it.enabled })
     }
 

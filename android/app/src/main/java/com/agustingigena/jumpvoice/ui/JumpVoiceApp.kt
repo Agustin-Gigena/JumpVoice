@@ -106,7 +106,10 @@ fun JumpVoiceApp(
         permissionsVisible = true
         permissionLauncher.launch(permissions.distinct().toTypedArray())
     }
-    LaunchedEffect(Unit) { viewModel.refreshPermissions() }
+    LaunchedEffect(route, showSupport, state.onboarded) {
+        viewModel.refreshPermissions()
+        viewModel.refreshBondedDevices()
+    }
     LaunchedEffect(state.tapConfirmationAddress, state.audioCaptureEnabled) {
         if (state.tapConfirmationAddress != null && state.audioCaptureEnabled) {
             viewModel.acceptPendingConfirmation()
@@ -137,7 +140,7 @@ fun JumpVoiceApp(
 
     when {
         state.loading -> LoadingScreen()
-        !state.onboarded -> OnboardingScreen(state, viewModel)
+        !state.onboarded -> OnboardingScreen(state, viewModel, onRequestPermissions = requestPermissions)
         showSupport -> SupportScreen(
             state = monetization,
             onBack = { showSupport = false },
@@ -189,10 +192,16 @@ private fun LoadingScreen() {
 }
 
 @Composable
-private fun OnboardingScreen(state: AppState, viewModel: JumpVoiceViewModel) {
+private fun OnboardingScreen(
+    state: AppState,
+    viewModel: JumpVoiceViewModel,
+    onRequestPermissions: (List<String>) -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf(state.displayName) }
     var presetName by rememberSaveable { mutableStateOf(state.preset.name) }
     val preset = AudioPreset.valueOf(presetName)
+    val permissionsLoaded = state.permissions.isNotEmpty()
+    val missingPermissions = state.permissions.flatMap { it.missing }.distinct()
 
     Column(
         modifier = Modifier
@@ -234,8 +243,51 @@ private fun OnboardingScreen(state: AppState, viewModel: JumpVoiceViewModel) {
             )
         }
         Spacer(Modifier.height(24.dp))
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = stringResource(R.string.onboarding_permissions_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.onboarding_permissions_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (permissionsLoaded && missingPermissions.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.onboarding_permissions_all_granted),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else if (permissionsLoaded) {
+                    state.permissions.filterNot { it.enabled }.forEach { permission ->
+                        Text(
+                            text = stringResource(capabilityMessage(permission.capability)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { onRequestPermissions(missingPermissions) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.grant_all_permissions))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
         Button(
-            onClick = { viewModel.completeOnboarding(name, preset) },
+            onClick = {
+                if (permissionsLoaded && missingPermissions.isNotEmpty()) {
+                    onRequestPermissions(missingPermissions)
+                }
+                viewModel.completeOnboarding(name, preset)
+            },
             enabled = name.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) {

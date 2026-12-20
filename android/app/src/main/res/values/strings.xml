@@ -128,6 +128,11 @@
     <string name="action_start">Start</string>
     <string name="permissions_title">Permissions</string>
     <string name="grant_permission">Grant</string>
+    <string name="grant_all_permissions">Grant all permissions</string>
+    <string name="onboarding_permissions_title">Permissions</string>
+    <string name="onboarding_permissions_body">JumpVoice needs microphone, Bluetooth, nearby devices, notifications and camera access. Grant them here or later in Settings.</string>
+    <string name="onboarding_permissions_all_granted">All permissions granted.</string>
+    <string name="permission_camera_disabled">Camera denied: QR scanning is disabled.</string>
     <string name="triggers_no_paired_devices">No paired Bluetooth devices found. Pair the intercom in the phone Bluetooth settings, then refresh.</string>
     <string name="triggers_open_bluetooth_settings">Open Bluetooth settings</string>
     <string name="triggers_refresh">Refresh</string>

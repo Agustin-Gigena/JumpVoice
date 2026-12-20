@@ -128,6 +128,11 @@
     <string name="action_start">Iniciar</string>
     <string name="permissions_title">Permisos</string>
     <string name="grant_permission">Otorgar</string>
+    <string name="grant_all_permissions">Otorgar todos los permisos</string>
+    <string name="onboarding_permissions_title">Permisos</string>
+    <string name="onboarding_permissions_body">JumpVoice necesita micrófono, Bluetooth, dispositivos cercanos, notificaciones y cámara. Podés otorgarlos acá o más tarde en Ajustes.</string>
+    <string name="onboarding_permissions_all_granted">Todos los permisos concedidos.</string>
+    <string name="permission_camera_disabled">Cámara denegada: el escaneo de QR está desactivado.</string>
     <string name="triggers_no_paired_devices">No hay dispositivos Bluetooth emparejados. Emparejá el intercomunicador en los ajustes de Bluetooth del teléfono y actualizá la lista.</string>
     <string name="triggers_open_bluetooth_settings">Abrir ajustes de Bluetooth</string>
     <string name="triggers_refresh">Actualizar</string>

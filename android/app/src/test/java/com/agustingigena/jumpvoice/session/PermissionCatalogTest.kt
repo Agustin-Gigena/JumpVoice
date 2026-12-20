@@ -36,6 +36,25 @@ class PermissionCatalogTest {
     }
 
     @Test
+    fun cameraIsRequiredForQrScanningOnAllSupportedApis() {
+        assertEquals(listOf(Manifest.permission.CAMERA), PermissionCatalog.required(Capability.CAMERA, 29))
+        assertEquals(listOf(Manifest.permission.CAMERA), PermissionCatalog.required(Capability.CAMERA, 35))
+    }
+
+    @Test
+    fun initialSetupRequirementsCoverEveryRuntimeCapability() {
+        val requirements = PermissionCatalog.allRuntimeRequirements(35)
+        assertTrue(requirements.contains(Manifest.permission.RECORD_AUDIO))
+        assertTrue(requirements.contains(Manifest.permission.BLUETOOTH_SCAN))
+        assertTrue(requirements.contains(Manifest.permission.BLUETOOTH_CONNECT))
+        assertTrue(requirements.contains(Manifest.permission.BLUETOOTH_ADVERTISE))
+        assertTrue(requirements.contains(Manifest.permission.NEARBY_WIFI_DEVICES))
+        assertTrue(requirements.contains(Manifest.permission.POST_NOTIFICATIONS))
+        assertTrue(requirements.contains(Manifest.permission.CAMERA))
+        assertEquals(requirements.size, requirements.distinct().size)
+    }
+
+    @Test
     fun notificationsAreRuntimeOnlyFromApi33() {
         assertTrue(PermissionCatalog.required(Capability.NOTIFICATIONS, 32).isEmpty())
         assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), PermissionCatalog.required(Capability.NOTIFICATIONS, 33))
