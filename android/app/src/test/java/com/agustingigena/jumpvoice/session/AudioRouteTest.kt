@@ -16,7 +16,7 @@ private class FakeAudioPlatform(
     private var onLost: (() -> Unit)? = null
 
     override fun scoDeviceId(): Int? = scoDeviceId
-    override fun setCommunicationDevice(deviceId: Int): Boolean {
+    override suspend fun connectCommunicationDevice(deviceId: Int): Boolean {
         calls += "select:$deviceId"
         return selectSucceeds
     }

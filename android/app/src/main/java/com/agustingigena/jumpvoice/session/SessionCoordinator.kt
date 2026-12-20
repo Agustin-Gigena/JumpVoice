@@ -47,20 +47,27 @@ class SessionCoordinator(
     }
 
     override suspend fun armHandsFree(): ArmResult = mutex.withLock {
+        DiagnosticLog.record("arm requested")
         val missing = runtimePermissions.missingForArming()
         if (missing.isNotEmpty()) return@withLock ArmResult.MissingPermissions(missing)
         applyLocked(SessionEvent.ArmHandsFreeRequested)
+        DiagnosticLog.record("armed")
         ArmResult.Armed
     }
 
-    override suspend fun disarm() = mutex.withLock { applyLocked(SessionEvent.DisarmRequested) }
+    override suspend fun disarm() = mutex.withLock {
+        DiagnosticLog.record("disarm requested")
+        applyLocked(SessionEvent.DisarmRequested)
+    }
 
     override suspend fun onTriggerConnected(address: String) = mutex.withLock {
         val trigger = triggerRepository.findEnabled(address) ?: return@withLock
+        DiagnosticLog.record("trigger connected mode=${trigger.autoStartMode.name} armed=${machine.state.armed}")
         applyLocked(SessionEvent.TriggerConnected(trigger))
     }
 
     override suspend fun onTriggerDisconnected(address: String) = mutex.withLock {
+        DiagnosticLog.record("trigger disconnected")
         applyLocked(SessionEvent.TriggerDisconnected(address))
     }
 
@@ -75,21 +82,41 @@ class SessionCoordinator(
     }
 
     override suspend fun startManualSession(): Boolean = mutex.withLock {
-        if (!runtimePermissions.isGranted(Capability.AUDIO_CAPTURE)) return@withLock false
-        if (withContext(ioDispatcher) { groupProvider.currentGroup() } == null) return@withLock false
+        DiagnosticLog.record("manual start requested")
+        if (!runtimePermissions.isGranted(Capability.AUDIO_CAPTURE)) {
+            DiagnosticLog.record("manual start blocked: microphone permission")
+            return@withLock false
+        }
+        if (withContext(ioDispatcher) { groupProvider.currentGroup() } == null) {
+            DiagnosticLog.record("manual start blocked: no group")
+            return@withLock false
+        }
         applyLocked(SessionEvent.StartRequested)
         true
     }
 
-    override suspend fun stopSession() = mutex.withLock { applyLocked(SessionEvent.StopRequested) }
-
-    override suspend fun setMuted(muted: Boolean) = mutex.withLock { applyLocked(SessionEvent.MuteChanged(muted)) }
-
-    override suspend fun toggleMute() = mutex.withLock {
-        if (machine.state.active) applyLocked(SessionEvent.MuteChanged(!machine.state.muted))
+    override suspend fun stopSession() = mutex.withLock {
+        DiagnosticLog.record("stop requested")
+        applyLocked(SessionEvent.StopRequested)
     }
 
-    override suspend fun onScoLost() = mutex.withLock { applyLocked(SessionEvent.ScoLost) }
+    override suspend fun setMuted(muted: Boolean) = mutex.withLock {
+        DiagnosticLog.record("mute=$muted")
+        applyLocked(SessionEvent.MuteChanged(muted))
+    }
+
+    override suspend fun toggleMute() = mutex.withLock {
+        if (machine.state.active) {
+            val muted = !machine.state.muted
+            DiagnosticLog.record("mute=$muted")
+            applyLocked(SessionEvent.MuteChanged(muted))
+        }
+    }
+
+    override suspend fun onScoLost() = mutex.withLock {
+        DiagnosticLog.record("SCO route lost")
+        applyLocked(SessionEvent.ScoLost)
+    }
 
     override suspend fun onBootCompleted() {
         if (triggerRepository.getHandsFreeArmed()) notifications.postBootReminder()
@@ -140,13 +167,18 @@ class SessionCoordinator(
                 if (machine.state.active) serviceControl.showActive(handsFree = machine.state.armed)
             }
             SessionEffect.ReleaseAudioRoute -> audioRoute.release()
-            is SessionEffect.PostSessionStopped -> notifications.postSessionStopped(effect.reason)
+            is SessionEffect.PostSessionStopped -> {
+                DiagnosticLog.record("session stopped reason=${effect.reason.name}")
+                notifications.postSessionStopped(effect.reason)
+            }
         }
     }
 
     private suspend fun startSessionLocked(triggerAddress: String?) {
+        DiagnosticLog.record("start begin trigger=${triggerAddress != null}")
         val trigger = triggerAddress?.let { triggerRepository.findEnabled(it) }
         if (triggerAddress != null && trigger == null) {
+            DiagnosticLog.record("start failed: trigger unavailable")
             failStartLocked(triggerAddress)
             return
         }
@@ -155,6 +187,7 @@ class SessionCoordinator(
         if (action == TriggerAction.JOIN_LAST_GROUP) {
             val current = withContext(ioDispatcher) { groupProvider.currentGroup() }
             if (current == null || (trigger?.targetGroupId != null && trigger.targetGroupId != current.groupId)) {
+                DiagnosticLog.record("start failed: saved group setup needed")
                 trigger?.let(notifications::postSetupNeeded)
                 failStartLocked(triggerAddress)
                 return
@@ -162,20 +195,41 @@ class SessionCoordinator(
             joinTarget = current
         }
         val scoReady = audioRoute.acquireBluetoothSco()
+        DiagnosticLog.record("audio route sco=$scoReady trigger=${triggerAddress != null}")
         if (!scoReady && triggerAddress != null) {
-            notifications.postSessionStopped(SessionEndReason.START_FAILED)
+            DiagnosticLog.record("start failed: Bluetooth SCO unavailable")
+            notifications.postSessionFailure(
+                SessionEndReason.START_FAILED,
+                SessionFailure(
+                    category = "session_start_failed",
+                    message = "Bluetooth SCO audio route unavailable",
+                    details = failureDetails(triggerAddress, mapOf("sco_ready" to "false")),
+                ),
+            )
             failStartLocked(triggerAddress)
             return
         }
         val group = joinTarget ?: try {
             withContext(ioDispatcher) { groupProvider.createGroup() }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            DiagnosticLog.record("start failed: group creation error=${error.javaClass.name}")
             audioRoute.release()
-            notifications.postSessionStopped(SessionEndReason.START_FAILED)
+            notifications.postSessionFailure(
+                SessionEndReason.START_FAILED,
+                error.toSessionFailure(
+                    category = "session_start_failed",
+                    context = "group creation failed",
+                    details = failureDetails(triggerAddress, mapOf("sco_ready" to scoReady.toString())),
+                ),
+            )
             failStartLocked(triggerAddress)
             return
         }
         val preferences = withContext(ioDispatcher) { settingsSource.current() }
+        DiagnosticLog.record(
+            "start config preset=${preferences.preset.name} buffer_ms=${preferences.bufferMs} " +
+                "transport=${preferences.transportPreference.name}",
+        )
         val core = try {
             withContext(ioDispatcher) {
                 coreFactory.open(
@@ -187,9 +241,25 @@ class SessionCoordinator(
                     ),
                 )
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            DiagnosticLog.record("start failed: core open error=${error.javaClass.name}")
             audioRoute.release()
-            notifications.postSessionStopped(SessionEndReason.START_FAILED)
+            notifications.postSessionFailure(
+                SessionEndReason.START_FAILED,
+                error.toSessionFailure(
+                    category = "session_start_failed",
+                    context = "core open failed",
+                    details = failureDetails(
+                        triggerAddress,
+                        mapOf(
+                            "sco_ready" to scoReady.toString(),
+                            "preset" to preferences.preset.name,
+                            "buffer_ms" to preferences.bufferMs.toString(),
+                            "transport" to preferences.transportPreference.name,
+                        ),
+                    ),
+                ),
+            )
             failStartLocked(triggerAddress)
             return
         }
@@ -198,8 +268,33 @@ class SessionCoordinator(
         activeGroupId = group.groupId
         transportStates.clear()
         startTransportsLocked(core, preferences.transportPreference)
+        DiagnosticLog.record(
+            "session active transports=" +
+                transportStates.entries.joinToString(",") { "${it.key.name}:${it.value.name}" },
+        )
         serviceControl.showActive(handsFree = machine.state.armed)
     }
+
+    private fun failureDetails(
+        triggerAddress: String?,
+        extra: Map<String, String>,
+    ): Map<String, String> = buildMap {
+        put("trigger_configured", (triggerAddress != null).toString())
+        put("hands_free_armed", machine.state.armed.toString())
+        put("pending_confirmation", (machine.state.pendingConfirmationAddress != null).toString())
+        putAll(extra)
+    }
+
+    private fun Throwable.toSessionFailure(
+        category: String,
+        context: String,
+        details: Map<String, String>,
+    ): SessionFailure = SessionFailure(
+        category = category,
+        message = "$context: ${javaClass.name}: ${message ?: "(no message)"}",
+        stackTrace = stackTraceToString(),
+        details = details,
+    )
 
     private suspend fun failStartLocked(triggerAddress: String?) {
         applyLocked(SessionEvent.SessionStartFailed(triggerAddress))
@@ -224,13 +319,18 @@ class SessionCoordinator(
             }
             transportStates[kind] = TransportState.STARTING
             adapters += adapter
-            adapter.start(core) { state ->
-                scope.launch {
-                    mutex.withLock {
-                        transportStates[kind] = state
-                        publish()
+            try {
+                adapter.start(core) { state ->
+                    scope.launch {
+                        mutex.withLock {
+                            transportStates[kind] = state
+                            publish()
+                        }
                     }
                 }
+            } catch (error: Exception) {
+                DiagnosticLog.record("transport ${kind.name} start error=${error.javaClass.name}")
+                transportStates[kind] = TransportState.UNAVAILABLE
             }
         }
     }

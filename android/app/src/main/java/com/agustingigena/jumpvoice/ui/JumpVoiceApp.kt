@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +73,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.agustingigena.jumpvoice.BuildConfig
 import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioPreset
+import com.agustingigena.jumpvoice.data.GroupInviteCodec
 import com.agustingigena.jumpvoice.monetization.AdScreenState
 import com.agustingigena.jumpvoice.monetization.MonetizationViewModel
 import com.agustingigena.jumpvoice.monetization.shouldRequestAdConsent
@@ -97,6 +99,7 @@ fun JumpVoiceApp(
     var route by rememberSaveable { mutableStateOf("home") }
     var showSupport by rememberSaveable { mutableStateOf(false) }
     var permissionsVisible by rememberSaveable { mutableStateOf(false) }
+    var dismissedUpdateTag by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = route != "home" || showSupport) {
         when {
             showSupport -> showSupport = false
@@ -191,6 +194,47 @@ fun JumpVoiceApp(
             showBanner = showBanner,
             onOpenSettings = { route = "settings" },
             onRequestPermissions = requestPermissions,
+        )
+    }
+    val update = state.availableUpdate
+    if (state.onboarded && state.updaterEnabled && update != null && update.tag != dismissedUpdateTag) {
+        AlertDialog(
+            onDismissRequest = { dismissedUpdateTag = update.tag },
+            title = { Text(stringResource(R.string.update_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.update_message, update.version, state.currentVersion))
+                    state.updateError?.let { error ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(text = error, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (state.updateReady) {
+                            viewModel.installDownloadedUpdate()
+                        } else {
+                            viewModel.downloadAndInstallUpdate()
+                        }
+                    },
+                    enabled = !state.updateDownloading,
+                ) {
+                    Text(
+                        when {
+                            state.updateDownloading -> stringResource(R.string.update_downloading)
+                            state.updateReady -> stringResource(R.string.update_install)
+                            else -> stringResource(R.string.update_now)
+                        },
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dismissedUpdateTag = update.tag }) {
+                    Text(stringResource(R.string.update_later))
+                }
+            },
         )
     }
 }
@@ -328,6 +372,13 @@ private fun HomeScreen(
     val context = LocalContext.current
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     var joinCode by rememberSaveable { mutableStateOf("") }
+    var showCreateGroupDialog by rememberSaveable { mutableStateOf(false) }
+    var newGroupName by rememberSaveable { mutableStateOf("") }
+    val defaultGroupName = stringResource(R.string.default_group_name)
+    val openCreateGroupDialog = {
+        newGroupName = defaultGroupName
+        showCreateGroupDialog = true
+    }
     val scanPrompt = stringResource(R.string.scan_qr_prompt)
     val scannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { scanned -> viewModel.joinGroup(scanned) }
@@ -420,8 +471,16 @@ private fun HomeScreen(
             val inviteCode = state.inviteCode
             val groupId = state.groupId
             if (inviteCode != null && groupId != null) {
+                val groupName = state.groupName ?: defaultGroupName
+                val shareCode = remember(inviteCode, groupName) { GroupInviteCodec.encode(inviteCode, groupName) }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = groupName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(12.dp))
                         Text(
                             text = stringResource(R.string.group_id),
                             style = MaterialTheme.typography.labelMedium,
@@ -449,7 +508,7 @@ private fun HomeScreen(
                                 )
                                 SelectionContainer {
                                     Text(
-                                        text = inviteCode,
+                                        text = shareCode,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontFamily = JumpVoiceMono,
                                     )
@@ -464,7 +523,7 @@ private fun HomeScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         QrCodeImage(
-                            code = inviteCode,
+                            code = shareCode,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
                                 .size(184.dp)
@@ -477,7 +536,7 @@ private fun HomeScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    clipboard?.setPrimaryClip(ClipData.newPlainText("JumpVoice", inviteCode))
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText("JumpVoice", shareCode))
                                     Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.weight(1f),
@@ -485,7 +544,7 @@ private fun HomeScreen(
                                 Text(stringResource(R.string.copy))
                             }
                             OutlinedButton(
-                                onClick = { viewModel.createGroup() },
+                                onClick = openCreateGroupDialog,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(stringResource(R.string.new_group))
@@ -510,7 +569,7 @@ private fun HomeScreen(
                         )
                         Spacer(Modifier.height(12.dp))
                         Button(
-                            onClick = { viewModel.createGroup() },
+                            onClick = openCreateGroupDialog,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
@@ -519,6 +578,15 @@ private fun HomeScreen(
                         }
                     }
                 }
+            }
+
+            state.notice?.let { notice ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = notice,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
 
             Spacer(Modifier.height(24.dp))
@@ -575,15 +643,6 @@ private fun HomeScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            state.notice?.let { notice ->
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = notice,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-
             Spacer(Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.security_note),
@@ -592,6 +651,40 @@ private fun HomeScreen(
             )
             Spacer(Modifier.height(12.dp))
         }
+    }
+    if (showCreateGroupDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateGroupDialog = false },
+            title = { Text(stringResource(R.string.group_name_dialog_title)) },
+            text = {
+                OutlinedTextField(
+                    value = newGroupName,
+                    onValueChange = { newGroupName = it.take(64) },
+                    label = { Text(stringResource(R.string.group_name_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val name = newGroupName.trim()
+                        if (name.isNotEmpty()) {
+                            viewModel.createGroup(name)
+                            showCreateGroupDialog = false
+                        }
+                    },
+                    enabled = newGroupName.isNotBlank(),
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateGroupDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 }
 

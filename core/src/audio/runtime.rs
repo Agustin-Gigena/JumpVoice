@@ -4,10 +4,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use cpal::traits::StreamTrait;
-use cpal::Stream;
-
-use crate::audio::device::{ring_capacity, DeviceStats, DeviceStreamInfo, DeviceStreams};
+use crate::audio::device::{
+    ring_capacity, DeviceStats, DeviceStream, DeviceStreamInfo, DeviceStreams,
+};
 use crate::audio::engine::{AudioEngine, EngineStats};
 use crate::audio::opus::EncodedFrame;
 use crate::audio::resample::Resampler;
@@ -46,8 +45,8 @@ pub struct AudioRuntime {
     running: bool,
     control_tx: Option<Sender<WorkerCommand>>,
     encoded_rx: Receiver<EncodedFrame>,
-    input_stream: Option<Stream>,
-    output_stream: Option<Stream>,
+    input_stream: Option<DeviceStream>,
+    output_stream: Option<DeviceStream>,
     worker: Option<JoinHandle<()>>,
     stop: Arc<AtomicBool>,
     engine_stats: Arc<Mutex<EngineStats>>,
@@ -139,10 +138,7 @@ impl AudioRuntime {
                 "audio worker failed to start".to_string(),
             ));
         }
-        let play_result = input
-            .play()
-            .and_then(|_| output.play())
-            .map_err(device_error);
+        let play_result = input.play().and_then(|_| output.play());
         if let Err(error) = play_result {
             stop.store(true, Ordering::Relaxed);
             let _ = handle.join();
@@ -259,10 +255,6 @@ impl Drop for AudioRuntime {
     fn drop(&mut self) {
         self.stop();
     }
-}
-
-fn device_error(error: cpal::Error) -> AudioError {
-    AudioError::Device(error.to_string())
 }
 
 struct WorkerContext {

@@ -44,6 +44,9 @@ interface NotificationSink {
     fun cancelConfirmation(address: String)
     fun postSetupNeeded(trigger: BluetoothTrigger)
     fun postSessionStopped(reason: SessionEndReason)
+    fun postSessionFailure(reason: SessionEndReason, failure: SessionFailure) {
+        postSessionStopped(reason)
+    }
     fun postBootReminder()
 }
 

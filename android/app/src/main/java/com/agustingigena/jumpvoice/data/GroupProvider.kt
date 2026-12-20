@@ -5,6 +5,7 @@ import com.agustingigena.jumpvoice.core.InviteInfo
 data class SavedGroup(
     val groupId: String,
     val inviteCode: String,
+    val groupName: String? = null,
 )
 
 interface GroupProvider {

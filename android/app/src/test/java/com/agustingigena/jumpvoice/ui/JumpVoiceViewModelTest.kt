@@ -16,6 +16,9 @@ import com.agustingigena.jumpvoice.session.RuntimePermissions
 import com.agustingigena.jumpvoice.session.SessionController
 import com.agustingigena.jumpvoice.session.SessionStatus
 import com.agustingigena.jumpvoice.session.TriggerAction
+import com.agustingigena.jumpvoice.updater.AppUpdater
+import com.agustingigena.jumpvoice.updater.AvailableUpdate
+import com.agustingigena.jumpvoice.updater.InstallResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -28,12 +31,14 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 private class UiFakeController : SessionController {
     val statusFlow = MutableStateFlow(SessionStatus())
@@ -44,7 +49,7 @@ private class UiFakeController : SessionController {
     override suspend fun onAppVisible() { calls += "visible" }
     override suspend fun armHandsFree(): ArmResult { calls += "arm"; return armResult }
     override suspend fun disarm() { calls += "disarm" }
-    override suspend fun onTriggerConnected(address: String) = Unit
+    override suspend fun onTriggerConnected(address: String) { calls += "trigger:$address" }
     override suspend fun onTriggerDisconnected(address: String) = Unit
     override suspend fun confirmTrigger(address: String): ConfirmResult { calls += "confirm:$address"; return confirmResult }
     override suspend fun startManualSession(): Boolean = true
@@ -84,8 +89,23 @@ private class UiFakePermissions : RuntimePermissions {
     override fun missingForArming(): List<String> = missingArm
 }
 
-private class UiFakePaired : PairedDeviceSource {
+private class UiFakePaired(var connected: Boolean = false) : PairedDeviceSource {
     override fun bondedDevices() = listOf("AA:BB:CC:DD:EE:01" to "Intercom")
+    override suspend fun isConnected(address: String): Boolean = connected
+}
+
+private class UiFakeUpdater(
+    override val enabled: Boolean = false,
+    var nextUpdate: AvailableUpdate? = null,
+) : AppUpdater {
+    override val currentVersion: String = "1.0.0"
+    var checks = 0
+    override suspend fun checkForUpdate(): AvailableUpdate? {
+        checks++
+        return nextUpdate
+    }
+    override suspend fun download(update: AvailableUpdate): File = error("unused")
+    override fun install(file: File): InstallResult = InstallResult.FAILED
 }
 
 private class UiTestContainer(
@@ -93,11 +113,12 @@ private class UiTestContainer(
     val controller: UiFakeController,
     val triggers: UiFakeTriggers,
     val permissions: UiFakePermissions,
+    override val pairedDeviceSource: PairedDeviceSource = UiFakePaired(),
+    override val appUpdater: AppUpdater = UiFakeUpdater(),
 ) : AppContainer(app) {
     override val sessionController: SessionController get() = controller
     override val triggerRepository: TriggerRepository get() = triggers
     override val runtimePermissions: RuntimePermissions get() = permissions
-    override val pairedDeviceSource: PairedDeviceSource = UiFakePaired()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -130,6 +151,79 @@ class JumpVoiceViewModelTest {
 
         assertEquals(listOf("arm"), controller.calls)
         assertEquals(listOf(trigger), viewModel.state.value.triggers)
+    }
+
+    @Test
+    fun savingHandsFreeTriggerStartsSessionWhenIntercomIsAlreadyConnected() = runTest {
+        val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
+        val controller = UiFakeController()
+        val triggers = UiFakeTriggers()
+        app.container = UiTestContainer(
+            app = app,
+            controller = controller,
+            triggers = triggers,
+            permissions = UiFakePermissions(),
+            pairedDeviceSource = UiFakePaired(connected = true),
+        )
+        val viewModel = JumpVoiceViewModel(app)
+        advanceUntilIdle()
+
+        val trigger = BluetoothTrigger(
+            deviceAddress = "AA:BB:CC:DD:EE:01",
+            deviceName = "Intercom",
+            action = TriggerAction.JOIN_LAST_GROUP,
+            autoStartMode = AutoStartMode.HANDS_FREE,
+        )
+        viewModel.upsertTrigger(trigger)
+        advanceUntilIdle()
+
+        assertEquals(listOf("arm", "trigger:AA:BB:CC:DD:EE:01"), controller.calls)
+        assertEquals(listOf(trigger), triggers.triggersFlow.value)
+    }
+
+    @Test
+    fun updaterIsDisabledWithoutCheckingWhenPlayStoreInstallerIsUsed() = runTest {
+        val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
+        val updater = UiFakeUpdater(enabled = false)
+        app.container = UiTestContainer(
+            app = app,
+            controller = UiFakeController(),
+            triggers = UiFakeTriggers(),
+            permissions = UiFakePermissions(),
+            appUpdater = updater,
+        )
+        val viewModel = JumpVoiceViewModel(app)
+        advanceUntilIdle()
+
+        assertEquals(0, updater.checks)
+        assertFalse(viewModel.state.value.updaterEnabled)
+        assertEquals(null, viewModel.state.value.availableUpdate)
+    }
+
+    @Test
+    fun updaterChecksAutomaticallyAndExposesAvailableRelease() = runTest {
+        val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
+        val update = AvailableUpdate(
+            tag = "v1.1.0",
+            version = "1.1.0",
+            apkUrl = "https://example.test/JumpVoice-1.1.0.apk",
+            apkName = "JumpVoice-1.1.0.apk",
+            expectedSha256 = null,
+        )
+        val updater = UiFakeUpdater(enabled = true, nextUpdate = update)
+        app.container = UiTestContainer(
+            app = app,
+            controller = UiFakeController(),
+            triggers = UiFakeTriggers(),
+            permissions = UiFakePermissions(),
+            appUpdater = updater,
+        )
+        val viewModel = JumpVoiceViewModel(app)
+        advanceUntilIdle()
+
+        assertEquals(1, updater.checks)
+        assertTrue(viewModel.state.value.updaterEnabled)
+        assertEquals(update, viewModel.state.value.availableUpdate)
     }
 
     @Test

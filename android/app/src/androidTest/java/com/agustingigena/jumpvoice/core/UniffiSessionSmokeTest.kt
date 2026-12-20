@@ -7,6 +7,7 @@ import com.agustingigena.jumpvoice.session.SessionCoreFactory
 import com.agustingigena.jumpvoice.session.SessionStartConfig
 import com.agustingigena.jumpvoice.session.UniffiSessionCoreFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,8 +27,13 @@ class UniffiSessionSmokeTest {
                 ),
             )
         } catch (error: Exception) {
-            if (error.toString().contains("audio device error")) {
-                org.junit.Assume.assumeTrue("audio device unavailable on this emulator: $error", false)
+            val message = error.toString()
+            assertFalse("Android audio context must be initialized: $message", message.contains("context was not initialized"))
+            if (message.contains("audio device error")) {
+                org.junit.Assume.assumeTrue(
+                    "audio device unavailable on this device; run on a phone or emulator with audio: $message",
+                    false,
+                )
                 return
             }
             throw error

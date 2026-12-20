@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -174,6 +176,82 @@ internal fun SettingsScreen(
                 description = stringResource(R.string.premium_description),
                 onClick = onOpenSupport,
             )
+            if (state.updaterEnabled) {
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    text = stringResource(R.string.updates_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Spacer(Modifier.height(8.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.update_current_version, state.currentVersion),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val update = state.availableUpdate
+                        if (update != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.update_available_version, update.version),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick = {
+                                    if (state.updateReady) {
+                                        viewModel.installDownloadedUpdate()
+                                    } else {
+                                        viewModel.downloadAndInstallUpdate()
+                                    }
+                                },
+                                enabled = !state.updateDownloading,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    when {
+                                        state.updateDownloading -> stringResource(R.string.update_downloading)
+                                        state.updateReady -> stringResource(R.string.update_install)
+                                        else -> stringResource(R.string.update_now)
+                                    },
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = { viewModel.checkForUpdates(manual = true) },
+                                enabled = !state.updateChecking,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    if (state.updateChecking) {
+                                        stringResource(R.string.update_checking)
+                                    } else {
+                                        stringResource(R.string.update_check)
+                                    },
+                                )
+                            }
+                        }
+                        state.updateMessage?.let { message ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = message,
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        state.updateError?.let { error ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = error,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(20.dp))
             PermissionsPanel(state.permissions, onRequestPermissions)
             Spacer(Modifier.height(24.dp))

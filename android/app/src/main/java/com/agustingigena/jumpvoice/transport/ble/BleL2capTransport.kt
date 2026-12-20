@@ -67,8 +67,8 @@ class BleL2capTransport(
                 }
             }
             onState(TransportState.ACTIVE)
-        } catch (_: SecurityException) {
-            onFailure("ble permission")
+        } catch (error: Exception) {
+            onFailure("ble unavailable: ${error.javaClass.simpleName}")
         }
     }
 

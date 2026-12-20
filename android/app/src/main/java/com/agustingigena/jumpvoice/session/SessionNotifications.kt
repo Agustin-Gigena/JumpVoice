@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import com.agustingigena.jumpvoice.MainActivity
 import com.agustingigena.jumpvoice.R
 
@@ -102,19 +103,32 @@ object SessionNotifications {
         .setContentIntent(openApp(context, requestCode = 7))
         .build()
 
-    fun sessionStopped(context: Context, reason: SessionEndReason): Notification {
+    fun sessionStopped(
+        context: Context,
+        reason: SessionEndReason,
+        reportUrl: String? = null,
+    ): Notification {
         val text = when (reason) {
             SessionEndReason.TRIGGER_DISCONNECTED -> context.getString(R.string.notif_stopped_disconnected)
             SessionEndReason.SCO_LOST -> context.getString(R.string.notif_stopped_sco_lost)
             SessionEndReason.START_FAILED -> context.getString(R.string.notif_stopped_start_failed)
             SessionEndReason.USER_LEFT -> context.getString(R.string.notif_stopped_disconnected)
         }
-        return base(context, CHANNEL_ALERTS)
+        val builder = base(context, CHANNEL_ALERTS)
             .setAutoCancel(true)
             .setContentTitle(context.getString(R.string.notif_stopped_title))
             .setContentText(text)
             .setContentIntent(openApp(context, requestCode = 8))
-            .build()
+        if (reportUrl != null) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(context, R.drawable.ic_notification),
+                    context.getString(R.string.action_report_error),
+                    reportPendingIntent(context, reportUrl, requestCode = 9),
+                ).build(),
+            )
+        }
+        return builder.build()
     }
 
     private fun base(context: Context, channel: String): Notification.Builder =
@@ -143,6 +157,17 @@ object SessionNotifications {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }
+
+    private fun reportPendingIntent(
+        context: Context,
+        reportUrl: String,
+        requestCode: Int,
+    ): PendingIntent = PendingIntent.getActivity(
+        context,
+        requestCode,
+        Intent(Intent.ACTION_VIEW, Uri.parse(reportUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun openApp(
         context: Context,

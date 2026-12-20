@@ -6,15 +6,18 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.agustingigena.jumpvoice.JumpVoiceApplication
+import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.TriggerRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -121,6 +124,43 @@ class SessionAndroidComponentsTest {
         val manager = app.getSystemService(NotificationManager::class.java)
         assertNotNull(manager.getNotificationChannel(SessionNotifications.CHANNEL_ALERTS))
         assertTrue(manager.activeNotifications.any { it.id == SessionNotifications.ID_BOOT_REMINDER })
+    }
+
+    @Test
+    fun sessionFailureNotificationIncludesRedactedDeveloperReportAction() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        app.container = TestContainer(app)
+        DiagnosticLog.clear()
+        DiagnosticLog.record("test diagnostic event")
+        val failure = SessionFailure(
+            category = "session_start_failed",
+            message = "core open failed: invite jv1.EREREREREREREREREREREQ.IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI " +
+                "mac AA:BB:CC:DD:EE:01 group 0123456789abcdef0123456789abcdef",
+            stackTrace = "at FakeCore.open(FakeCore.kt:1)",
+            details = mapOf("preset" to "BALANCED", "trigger_configured" to "false"),
+        )
+        app.container.notificationSink.postSessionFailure(SessionEndReason.START_FAILED, failure)
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val posted = manager.activeNotifications.firstOrNull { it.id == SessionNotifications.ID_STOPPED }
+        assertNotNull(posted)
+        val reportAction = posted!!.notification.actions
+            ?.firstOrNull { it.title.toString() == context.getString(R.string.action_report_error) }
+        assertNotNull(reportAction)
+        val reportIntent = shadowOf(reportAction!!.actionIntent).savedIntent
+        assertEquals(Intent.ACTION_VIEW, reportIntent.action)
+        val reportUrl = reportIntent.dataString ?: ""
+        assertTrue(reportUrl.startsWith("https://github.com/Agustin-Gigena/JumpVoice/issues/new?"))
+
+        val uri = Uri.parse(reportUrl)
+        val body = uri.getQueryParameter("body") ?: ""
+        assertTrue(body.contains("### Automatic error report"))
+        assertTrue(body.contains("preset: BALANCED"))
+        assertTrue(body.contains("at FakeCore.open(FakeCore.kt:1)"))
+        assertTrue(body.contains("test diagnostic event"))
+        assertFalse(body.contains("jv1.EREREREREREREREREREREQ"))
+        assertFalse(body.contains("AA:BB:CC:DD:EE:01"))
+        assertFalse(body.contains("0123456789abcdef0123456789abcdef"))
+        assertFalse(body.contains("jv1."))
     }
 
     @Test

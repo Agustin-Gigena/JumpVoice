@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 class AndroidAudioPlatform(
@@ -38,10 +39,45 @@ class AndroidAudioPlatform(
             ?.id
     }
 
-    override fun setCommunicationDevice(deviceId: Int): Boolean {
+    override suspend fun connectCommunicationDevice(deviceId: Int): Boolean {
         if (Build.VERSION.SDK_INT < 31) return false
         val device = audioManager.availableCommunicationDevices.firstOrNull { it.id == deviceId } ?: return false
-        return audioManager.setCommunicationDevice(device)
+        var requested = false
+        val connected = withTimeoutOrNull(3_000L) {
+            suspendCancellableCoroutine { continuation ->
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)
+                        when (state) {
+                            AudioManager.SCO_AUDIO_STATE_CONNECTED -> {
+                                unregisterScoReceiver(this)
+                                if (continuation.isActive) continuation.resume(true)
+                            }
+                            AudioManager.SCO_AUDIO_STATE_ERROR -> {
+                                unregisterScoReceiver(this)
+                                if (continuation.isActive) continuation.resume(false)
+                            }
+                        }
+                    }
+                }
+                registerInternal(receiver, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
+                continuation.invokeOnCancellation { unregisterScoReceiver(receiver) }
+                requested = runCatching { audioManager.setCommunicationDevice(device) }.getOrDefault(false)
+                if (!requested) {
+                    unregisterScoReceiver(receiver)
+                    if (continuation.isActive) continuation.resume(false)
+                    return@suspendCancellableCoroutine
+                }
+                if (audioManager.communicationDevice?.id == deviceId && audioManager.isBluetoothScoOn) {
+                    unregisterScoReceiver(receiver)
+                    if (continuation.isActive) continuation.resume(true)
+                }
+            }
+        } ?: false
+        if (requested && !connected) {
+            runCatching { clearCommunicationDevice() }
+        }
+        return connected
     }
 
     override fun clearCommunicationDevice() {

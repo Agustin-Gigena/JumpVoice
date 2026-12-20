@@ -12,7 +12,7 @@ interface AudioRoute {
 interface AudioPlatform {
     val sdkInt: Int
     fun scoDeviceId(): Int?
-    fun setCommunicationDevice(deviceId: Int): Boolean
+    suspend fun connectCommunicationDevice(deviceId: Int): Boolean
     fun clearCommunicationDevice()
     fun setModeCommunication()
     fun setModeNormal()
@@ -44,7 +44,7 @@ internal class CommunicationDeviceAudioRoute(
     override suspend fun acquireBluetoothSco(): Boolean {
         val deviceId = platform.scoDeviceId() ?: return false
         platform.setModeCommunication()
-        if (!platform.setCommunicationDevice(deviceId)) {
+        if (!platform.connectCommunicationDevice(deviceId)) {
             platform.setModeNormal()
             return false
         }

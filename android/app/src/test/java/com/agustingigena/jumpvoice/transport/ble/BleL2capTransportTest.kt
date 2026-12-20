@@ -3,6 +3,7 @@ package com.agustingigena.jumpvoice.transport.ble
 import com.agustingigena.jumpvoice.session.LinkKind
 import com.agustingigena.jumpvoice.session.LinkIo
 import com.agustingigena.jumpvoice.session.SessionCore
+import com.agustingigena.jumpvoice.session.TransportState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +38,7 @@ private class FakeBleServer(private val socket: BleL2capSocket) : BleL2capServer
 }
 
 private class FakeBleFacade : BleL2capFacade {
+    var openServerError: Exception? = null
     var peerListener: ((BlePeer) -> Unit)? = null
     var advertisedUuid: UUID? = null
     var advertisedPsm: Int? = null
@@ -52,7 +54,10 @@ private class FakeBleFacade : BleL2capFacade {
         peerListener = onPeer; scanning = true
     }
     override fun stopScanning() { scanning = false }
-    override fun openServer(): BleL2capServerSocket = server
+    override fun openServer(): BleL2capServerSocket {
+        openServerError?.let { throw it }
+        return server
+    }
     override fun connect(deviceAddress: String, psm: Int): BleL2capSocket {
         connects += deviceAddress to psm
         return FakeBleSocket()
@@ -94,6 +99,19 @@ class BleL2capTransportTest {
         Thread.sleep(100)
         assertTrue(facade2.connects.isEmpty())
         transport2.stop(); scope2.cancel()
+    }
+
+    @Test
+    fun openServerFailureReportsUnavailableWithoutThrowing() {
+        val facade = FakeBleFacade().apply { openServerError = IOException("Error: -1") }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val states = mutableListOf<TransportState>()
+        val transport = BleL2capTransport(facade, scope, rotationIntervalMs = 60_000)
+        transport.start(BleTestCore("00000000000000000000000000000001")) { states += it }
+        assertTrue(states.contains(TransportState.STARTING))
+        assertTrue(states.contains(TransportState.UNAVAILABLE))
+        transport.stop()
+        scope.cancel()
     }
 
     @Test

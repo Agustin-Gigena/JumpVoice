@@ -3,11 +3,13 @@ package com.agustingigena.jumpvoice.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.agustingigena.jumpvoice.BuildConfig
 import com.agustingigena.jumpvoice.JumpVoiceApplication
 import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioPreset
 import com.agustingigena.jumpvoice.data.AudioSettings
 import com.agustingigena.jumpvoice.data.ChainSettings
+import com.agustingigena.jumpvoice.data.GroupInviteCodec
 import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
 import com.agustingigena.jumpvoice.data.TransportPreference
 import com.agustingigena.jumpvoice.session.ArmResult
@@ -18,10 +20,13 @@ import com.agustingigena.jumpvoice.session.CapabilityState
 import com.agustingigena.jumpvoice.session.ConfirmResult
 import com.agustingigena.jumpvoice.session.SessionPhase
 import com.agustingigena.jumpvoice.session.SessionStatus
+import com.agustingigena.jumpvoice.updater.AvailableUpdate
+import com.agustingigena.jumpvoice.updater.InstallResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +39,7 @@ data class AppState(
     val bufferMs: Int = 20,
     val groupId: String? = null,
     val inviteCode: String? = null,
+    val groupName: String? = null,
     val error: String? = null,
     val notice: String? = null,
     val audioSettings: AudioSettings = AudioSettings(),
@@ -50,6 +56,14 @@ data class AppState(
     val internetAnswerCode: String? = null,
     val internetState: String = "none",
     val internetBusy: Boolean = false,
+    val updaterEnabled: Boolean = true,
+    val currentVersion: String = BuildConfig.VERSION_NAME,
+    val updateChecking: Boolean = false,
+    val availableUpdate: AvailableUpdate? = null,
+    val updateDownloading: Boolean = false,
+    val updateReady: Boolean = false,
+    val updateError: String? = null,
+    val updateMessage: String? = null,
 )
 
 class JumpVoiceViewModel(application: Application) : AndroidViewModel(application) {
@@ -57,6 +71,7 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
     private val store = container.settingsStore
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
+    private var downloadedUpdateFile: java.io.File? = null
 
     init {
         viewModelScope.launch {
@@ -70,6 +85,11 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                         bufferMs = stored.bufferMs,
                         groupId = stored.groupId,
                         inviteCode = stored.inviteCode,
+                        groupName = stored.groupName ?: if (stored.inviteCode != null) {
+                            getApplication<Application>().getString(R.string.default_group_name)
+                        } else {
+                            null
+                        },
                         audioSettings = stored.audioSettings,
                         transportPreference = stored.transportPreference,
                     )
@@ -104,7 +124,86 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                 _state.update { it.copy(tapConfirmationAddress = address) }
             }
         }
+        val updater = container.appUpdater
+        _state.update {
+            it.copy(
+                updaterEnabled = updater.enabled,
+                currentVersion = updater.currentVersion,
+            )
+        }
+        if (updater.enabled) checkForUpdates(manual = false)
         refreshPermissions()
+    }
+
+    fun checkForUpdates(manual: Boolean = false) {
+        val updater = container.appUpdater
+        if (!updater.enabled) return
+        if (_state.value.updateChecking || _state.value.updateDownloading) return
+        viewModelScope.launch {
+            _state.update { it.copy(updateChecking = true, updateError = null, updateMessage = null) }
+            try {
+                val update = updater.checkForUpdate()
+                downloadedUpdateFile = null
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        availableUpdate = update,
+                        updateReady = false,
+                        updateMessage = if (update == null && manual) {
+                            getApplication<Application>().getString(R.string.update_up_to_date)
+                        } else {
+                            null
+                        },
+                    )
+                }
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        updateError = if (manual) {
+                            getApplication<Application>().getString(R.string.update_error)
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val update = _state.value.availableUpdate ?: return
+        if (_state.value.updateDownloading) return
+        viewModelScope.launch {
+            _state.update { it.copy(updateDownloading = true, updateError = null, updateMessage = null) }
+            try {
+                val file = container.appUpdater.download(update)
+                downloadedUpdateFile = file
+                _state.update { it.copy(updateDownloading = false, updateReady = true) }
+                installDownloadedUpdate()
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(
+                        updateDownloading = false,
+                        updateError = getApplication<Application>().getString(R.string.update_error),
+                    )
+                }
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val file = downloadedUpdateFile ?: return
+        _state.update { it.copy(updateError = null) }
+        when (container.appUpdater.install(file)) {
+            InstallResult.STARTED -> _state.update { it.copy(updateMessage = null) }
+            InstallResult.PERMISSION_REQUIRED -> _state.update {
+                it.copy(updateError = getApplication<Application>().getString(R.string.update_permission_needed))
+            }
+            InstallResult.FAILED -> _state.update {
+                it.copy(updateError = getApplication<Application>().getString(R.string.update_error))
+            }
+        }
     }
 
     fun completeOnboarding(name: String, preset: AudioPreset) {
@@ -183,15 +282,29 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun armHandsFree() {
-        viewModelScope.launch {
-            when (val result = container.sessionController.armHandsFree()) {
-                ArmResult.Armed -> refreshPermissions()
-                is ArmResult.MissingPermissions -> {
-                    refreshPermissions()
-                    _state.update { it.copy(error = getApplication<Application>().getString(R.string.error_arm_permissions)) }
-                }
+        viewModelScope.launch { armHandsFreeAndStart() }
+    }
+
+    private suspend fun armHandsFreeAndStart() {
+        when (val result = container.sessionController.armHandsFree()) {
+            ArmResult.Armed -> {
+                refreshPermissions()
+                startConnectedHandsFreeTrigger()
+            }
+            is ArmResult.MissingPermissions -> {
+                refreshPermissions()
+                _state.update { it.copy(error = getApplication<Application>().getString(R.string.error_arm_permissions)) }
             }
         }
+    }
+
+    private suspend fun startConnectedHandsFreeTrigger() {
+        val connected = container.triggerRepository.triggers.first().firstOrNull { trigger ->
+            trigger.enabled &&
+                trigger.autoStartMode == AutoStartMode.HANDS_FREE &&
+                container.pairedDeviceSource.isConnected(trigger.deviceAddress)
+        } ?: return
+        container.sessionController.onTriggerConnected(connected.deviceAddress)
     }
 
     fun disarm() {
@@ -315,7 +428,7 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             container.triggerRepository.upsert(trigger)
             if (trigger.enabled && trigger.autoStartMode == AutoStartMode.HANDS_FREE) {
-                armHandsFree()
+                armHandsFreeAndStart()
             }
         }
     }
@@ -324,17 +437,21 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { container.triggerRepository.remove(address) }
     }
 
-    fun createGroup() {
+    fun createGroup(name: String) {
         viewModelScope.launch {
+            val groupName = name.trim().ifBlank {
+                getApplication<Application>().getString(R.string.default_group_name)
+            }
             _state.update { it.copy(error = null, notice = null) }
             try {
                 val info = withContext(Dispatchers.IO) { com.agustingigena.jumpvoice.core.generateInvite() }
-                store.saveGroup(info.code, info.groupId)
+                store.saveGroup(info.code, info.groupId, groupName)
                 _state.update {
                     it.copy(
                         groupId = info.groupId,
                         inviteCode = info.code,
-                        notice = getApplication<Application>().getString(R.string.group_created),
+                        groupName = groupName,
+                        notice = getApplication<Application>().getString(R.string.group_entered, groupName),
                     )
                 }
             } catch (_: Exception) {
@@ -349,9 +466,18 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             _state.update { it.copy(error = null, notice = null) }
             try {
-                val info = withContext(Dispatchers.IO) { com.agustingigena.jumpvoice.core.parseInvite(code) }
-                store.saveGroup(info.code, info.groupId)
-                _state.update { it.copy(groupId = info.groupId, inviteCode = info.code) }
+                val (inviteCode, sharedName) = GroupInviteCodec.decode(code)
+                val info = withContext(Dispatchers.IO) { com.agustingigena.jumpvoice.core.parseInvite(inviteCode) }
+                val groupName = sharedName ?: getApplication<Application>().getString(R.string.default_group_name)
+                store.saveGroup(info.code, info.groupId, groupName)
+                _state.update {
+                    it.copy(
+                        groupId = info.groupId,
+                        inviteCode = info.code,
+                        groupName = groupName,
+                        notice = getApplication<Application>().getString(R.string.group_entered, groupName),
+                    )
+                }
             } catch (_: Exception) {
                 _state.update {
                     it.copy(error = getApplication<Application>().getString(R.string.error_invalid_invite))
@@ -363,7 +489,7 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
     fun leaveGroup() {
         viewModelScope.launch {
             store.clearGroup()
-            _state.update { it.copy(groupId = null, inviteCode = null, error = null, notice = null) }
+            _state.update { it.copy(groupId = null, inviteCode = null, groupName = null, error = null, notice = null) }
         }
     }
 }

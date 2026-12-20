@@ -24,6 +24,7 @@ data class StoredSettings(
     val bufferMs: Int,
     val groupId: String?,
     val inviteCode: String?,
+    val groupName: String? = null,
     val audioSettings: AudioSettings,
     val transportPreference: TransportPreference,
     val premiumOwned: Boolean = false,
@@ -42,6 +43,7 @@ class SettingsStore(
             bufferMs = preferences[Keys.BUFFER_MS] ?: DEFAULT_BUFFER_MS,
             groupId = if (inviteCode != null) preferences[Keys.GROUP_ID] else null,
             inviteCode = inviteCode,
+            groupName = if (inviteCode != null) preferences[Keys.GROUP_NAME] else null,
             audioSettings = AudioSettings(
                 extraLatencyMs = preferences[Keys.EXTRA_LATENCY_MS] ?: 0,
                 micChain = preferences.readChain(CHAIN_MIC),
@@ -91,11 +93,16 @@ class SettingsStore(
         context.jumpVoiceDataStore.edit { it[Keys.PREMIUM_OWNED] = owned }
     }
 
-    suspend fun saveGroup(inviteCode: String, groupId: String) {
+    suspend fun saveGroup(inviteCode: String, groupId: String, groupName: String? = null) {
         val encryptedInvite = cipher.encrypt(inviteCode)
         context.jumpVoiceDataStore.edit { preferences ->
             preferences[Keys.INVITE] = encryptedInvite
             preferences[Keys.GROUP_ID] = groupId
+            if (groupName != null) {
+                preferences[Keys.GROUP_NAME] = groupName
+            } else {
+                preferences.remove(Keys.GROUP_NAME)
+            }
         }
     }
 
@@ -103,6 +110,7 @@ class SettingsStore(
         context.jumpVoiceDataStore.edit { preferences ->
             preferences.remove(Keys.INVITE)
             preferences.remove(Keys.GROUP_ID)
+            preferences.remove(Keys.GROUP_NAME)
         }
     }
 
@@ -189,6 +197,7 @@ class SettingsStore(
         val BUFFER_MS = intPreferencesKey("buffer_ms")
         val INVITE = stringPreferencesKey("invite_encrypted")
         val GROUP_ID = stringPreferencesKey("group_id")
+        val GROUP_NAME = stringPreferencesKey("group_name")
         val EXTRA_LATENCY_MS = intPreferencesKey("audio_extra_latency_ms")
         val TRANSPORT_PREFERENCE = stringPreferencesKey("transport_preference")
         val PREMIUM_OWNED = booleanPreferencesKey("premium_owned")

@@ -28,6 +28,8 @@ import com.agustingigena.jumpvoice.session.SessionPreferences
 import com.agustingigena.jumpvoice.session.SessionSettingsSource
 import com.agustingigena.jumpvoice.session.TransportFactory
 import com.agustingigena.jumpvoice.session.UniffiSessionCoreFactory
+import com.agustingigena.jumpvoice.updater.AppUpdater
+import com.agustingigena.jumpvoice.updater.GitHubAppUpdater
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +51,7 @@ open class AppContainer(
     open val coreFactory: SessionCoreFactory by lazy { UniffiSessionCoreFactory() }
     open val pairedDeviceSource: PairedDeviceSource by lazy { AndroidPairedDeviceSource(app, runtimePermissions) }
     open val transportFactory: TransportFactory by lazy { AndroidTransportFactory(app, scope) }
+    open val appUpdater: AppUpdater by lazy { GitHubAppUpdater(app) }
     open val ioDispatcher: CoroutineDispatcher get() = Dispatchers.IO
 
     open val groupProvider: GroupProvider by lazy {
@@ -57,9 +60,19 @@ open class AppContainer(
                 val settings = settingsStore.settings.first()
                 val groupId = settings.groupId
                 val inviteCode = settings.inviteCode
-                if (groupId != null && inviteCode != null) SavedGroup(groupId, inviteCode) else null
+                if (groupId != null && inviteCode != null) {
+                    SavedGroup(groupId, inviteCode, settings.groupName)
+                } else {
+                    null
+                }
             },
-            saveGroup = { group -> settingsStore.saveGroup(group.inviteCode, group.groupId) },
+            saveGroup = { group ->
+                settingsStore.saveGroup(
+                    group.inviteCode,
+                    group.groupId,
+                    group.groupName?.takeIf { it.isNotBlank() } ?: app.getString(R.string.default_group_name),
+                )
+            },
             generateInvite = { generateInvite() },
         )
     }
