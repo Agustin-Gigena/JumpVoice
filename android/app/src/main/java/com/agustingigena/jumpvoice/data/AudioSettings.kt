@@ -4,6 +4,8 @@ const val MAX_EQ_BANDS = 6
 const val MIN_DEVICE_BUFFER_MS = 5
 const val MAX_DEVICE_BUFFER_MS = 100
 const val MAX_EXTRA_LATENCY_MS = 200
+const val DEFAULT_CONNECTION_ANNOUNCE_DELAY_SECONDS = 5
+const val MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS = 30
 
 data class EqBand(
     val frequencyHz: Float = 1_000f,
@@ -39,6 +41,7 @@ data class ChainSettings(
 
 data class AudioSettings(
     val extraLatencyMs: Int = 0,
+    val connectionAnnounceDelaySeconds: Int = DEFAULT_CONNECTION_ANNOUNCE_DELAY_SECONDS,
     val micChain: ChainSettings = ChainSettings(),
     val playbackChain: ChainSettings = ChainSettings(),
 )

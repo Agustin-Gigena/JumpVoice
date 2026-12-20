@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioSettings
 import com.agustingigena.jumpvoice.transport.ble.AndroidBleL2capFacade
@@ -30,11 +31,18 @@ import java.util.Locale
 class AndroidServiceControl(private val context: Context) : ServiceControl {
     override val running: Boolean get() = SessionService.running
 
-    override fun showArmed() = send(SessionService.ACTION_SHOW_ARMED)
+    override fun showArmed() {
+        Log.i("JumpVoiceService", "showArmed")
+        send(SessionService.ACTION_SHOW_ARMED)
+    }
 
-    override fun showActive(handsFree: Boolean) = send(SessionService.ACTION_SHOW_ACTIVE, handsFree)
+    override fun showActive(handsFree: Boolean) {
+        Log.i("JumpVoiceService", "showActive handsFree=$handsFree")
+        send(SessionService.ACTION_SHOW_ACTIVE, handsFree)
+    }
 
     override fun stop() {
+        Log.i("JumpVoiceService", "stop")
         context.stopService(Intent(context, SessionService::class.java))
     }
 
@@ -58,6 +66,7 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
 
     init {
         val engine = TextToSpeech(context.applicationContext) { status ->
+            Log.i("JumpVoiceCue", "tts init status=$status")
             mainHandler.post { onTtsInit(status) }
         }
         tts = engine
@@ -67,6 +76,7 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
         val name = groupName.trim().takeIf { it.isNotEmpty() }
             ?: context.getString(R.string.default_group_name)
         val text = context.getString(R.string.group_entered, name)
+        Log.i("JumpVoiceCue", "playConnected name=$name ttsReady=$ttsReady ttsFailed=$ttsFailed")
         mainHandler.post { playOnMain(text) }
     }
 
@@ -120,6 +130,7 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
         val result = runCatching {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, UTTERANCE_ID)
         }.getOrNull()
+        Log.i("JumpVoiceCue", "speak result=$result")
         if (result != TextToSpeech.SUCCESS) {
             ttsFailed = true
             playFallbackTone()
@@ -127,6 +138,7 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
     }
 
     private fun playFallbackTone() {
+        Log.i("JumpVoiceCue", "playFallbackTone")
         runCatching {
             toneRelease?.let { mainHandler.removeCallbacks(it) }
             toneGenerator?.let { runCatching { it.release() } }
@@ -157,18 +169,22 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
     private val manager = context.getSystemService(android.app.NotificationManager::class.java)
 
     override fun postConfirmation(trigger: BluetoothTrigger) {
+        Log.i("JumpVoiceNotify", "post confirmation device=${trigger.deviceName}")
         manager.notify(SessionNotifications.ID_CONFIRMATION, SessionNotifications.confirmation(context, trigger))
     }
 
     override fun cancelConfirmation(address: String) {
+        Log.i("JumpVoiceNotify", "cancel confirmation device=$address")
         manager.cancel(SessionNotifications.ID_CONFIRMATION)
     }
 
     override fun postSetupNeeded(trigger: BluetoothTrigger) {
+        Log.i("JumpVoiceNotify", "post setup needed device=${trigger.deviceName}")
         manager.notify(SessionNotifications.ID_SETUP, SessionNotifications.setupNeeded(context, trigger))
     }
 
     override fun postSessionStopped(reason: SessionEndReason) {
+        Log.i("JumpVoiceNotify", "post session stopped reason=$reason")
         postSessionFailure(
             reason,
             SessionFailure(
@@ -179,6 +195,12 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
     }
 
     override fun postSessionFailure(reason: SessionEndReason, failure: SessionFailure) {
+        Log.i(
+            "JumpVoiceNotify",
+            "post failure reason=$reason category=${failure.category} " +
+                "message=${SessionErrorReport.redact(failure.message)} " +
+                "details=${failure.details.mapValues { SessionErrorReport.redact(it.value) }}",
+        )
         val reportUrl = SessionErrorReport.buildIssueUrl(context, failure)
         manager.notify(
             SessionNotifications.ID_STOPPED,
@@ -221,7 +243,7 @@ class AndroidPairedDeviceSource(
                 )
         } catch (_: SecurityException) {
             false
-        }
+        }.also { Log.i("JumpVoicePair", "isConnected address=$address result=$it") }
     }
 
     private suspend fun profileConnected(

@@ -1,6 +1,7 @@
 package com.agustingigena.jumpvoice.session
 
 import com.agustingigena.jumpvoice.data.AudioPreset
+import com.agustingigena.jumpvoice.data.AudioSettings
 import com.agustingigena.jumpvoice.data.GroupProvider
 import com.agustingigena.jumpvoice.data.SavedGroup
 import com.agustingigena.jumpvoice.data.TriggerRepository
@@ -10,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,9 +71,14 @@ private class FakeAudioRoute : AudioRoute {
     var acquired = 0
     var released = 0
     var acquireResult = true
+    var lastWaitForDeviceMs = -1L
     var lostListener: (() -> Unit)? = null
     override fun start(onLost: () -> Unit) { lostListener = onLost }
-    override suspend fun acquireBluetoothSco(): Boolean { acquired++; return acquireResult }
+    override suspend fun acquireBluetoothSco(waitForDeviceMs: Long): Boolean {
+        acquired++
+        lastWaitForDeviceMs = waitForDeviceMs
+        return acquireResult
+    }
     override fun release() { released++ }
     override fun stop() = Unit
     fun loseSco() { lostListener?.invoke() }
@@ -118,7 +127,7 @@ private class FakeTransportFactory : TransportFactory {
     }
 }
 
-private class Fixture(scope: TestScope) {
+private class Fixture(scope: TestScope, announceDelaySeconds: Int = 0) {
     val triggers = FakeTriggerRepository()
     val groups = FakeGroupProvider()
     val cores = FakeCoreFactory()
@@ -134,7 +143,12 @@ private class Fixture(scope: TestScope) {
         triggerRepository = triggers,
         groupProvider = groups,
         settingsSource = object : SessionSettingsSource {
-            override suspend fun current() = SessionPreferences("Rider", AudioPreset.BALANCED, 20)
+            override suspend fun current() = SessionPreferences(
+                "Rider",
+                AudioPreset.BALANCED,
+                20,
+                AudioSettings(connectionAnnounceDelaySeconds = announceDelaySeconds),
+            )
         },
         coreFactory = cores,
         audioRoute = audio,
@@ -187,8 +201,37 @@ class SessionCoordinatorTest {
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
 
         assertTrue(f.coordinator.startManualSession())
+        advanceUntilIdle()
 
         assertEquals(listOf("Ruta Norte"), f.cueEvents)
+    }
+
+    @Test
+    fun connectionCueWaitsConfiguredDelay() = runTest {
+        val f = Fixture(this, announceDelaySeconds = 5)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(4_999L)
+        runCurrent()
+        assertTrue(f.cueEvents.isEmpty())
+        advanceTimeBy(1L)
+        advanceUntilIdle()
+
+        assertEquals(listOf("Ruta Norte"), f.cueEvents)
+    }
+
+    @Test
+    fun connectionCueIsCancelledIfSessionStopsBeforeDelay() = runTest {
+        val f = Fixture(this, announceDelaySeconds = 5)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+
+        assertTrue(f.coordinator.startManualSession())
+        f.coordinator.stopSession()
+        advanceTimeBy(6_000L)
+        advanceUntilIdle()
+
+        assertTrue(f.cueEvents.isEmpty())
     }
 
     @Test
@@ -204,9 +247,11 @@ class SessionCoordinatorTest {
 
         assertEquals(Armed, f.coordinator.armHandsFree())
         f.coordinator.onTriggerConnected(trigger.deviceAddress)
+        advanceUntilIdle()
 
         assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
         assertEquals(listOf("Ruta Norte"), f.cueEvents)
+        assertEquals(8_000L, f.audio.lastWaitForDeviceMs)
     }
 
     @Test

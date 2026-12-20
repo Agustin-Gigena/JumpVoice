@@ -44,6 +44,7 @@ import com.agustingigena.jumpvoice.data.ChainSettings
 import com.agustingigena.jumpvoice.data.EqBand
 import com.agustingigena.jumpvoice.data.MAX_DEVICE_BUFFER_MS
 import com.agustingigena.jumpvoice.data.MAX_EQ_BANDS
+import com.agustingigena.jumpvoice.data.MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS
 import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
 import com.agustingigena.jumpvoice.data.MIN_DEVICE_BUFFER_MS
 import com.agustingigena.jumpvoice.data.TransportPreference
@@ -356,6 +357,9 @@ internal fun AdvancedSettingsScreen(
     var extraLatency by remember(state.audioSettings.extraLatencyMs) {
         mutableStateOf(state.audioSettings.extraLatencyMs.toFloat())
     }
+    var announceDelay by remember(state.audioSettings.connectionAnnounceDelaySeconds) {
+        mutableStateOf(state.audioSettings.connectionAnnounceDelaySeconds.toFloat())
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -387,6 +391,31 @@ internal fun AdvancedSettingsScreen(
                 onValueChange = { extraLatency = it },
                 onValueChangeFinished = { viewModel.setExtraLatencyMs(extraLatency.roundToInt()) },
                 valueRange = 0f..MAX_EXTRA_LATENCY_MS.toFloat(),
+            )
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = stringResource(R.string.announce_delay_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.announce_delay_value, announceDelay.roundToInt()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Slider(
+                value = announceDelay,
+                onValueChange = { announceDelay = it },
+                onValueChangeFinished = {
+                    viewModel.setConnectionAnnounceDelaySeconds(announceDelay.roundToInt())
+                },
+                valueRange = 0f..MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS.toFloat(),
+                steps = MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS - 1,
+            )
+            Text(
+                text = stringResource(R.string.announce_delay_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
 

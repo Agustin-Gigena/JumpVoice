@@ -1,12 +1,24 @@
 package com.agustingigena.jumpvoice.session
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 interface AudioRoute {
     fun start(onLost: () -> Unit)
-    suspend fun acquireBluetoothSco(): Boolean
+    suspend fun acquireBluetoothSco(waitForDeviceMs: Long = 0L): Boolean
     fun release()
     fun stop()
+}
+
+private suspend fun AudioPlatform.awaitScoDeviceId(waitForDeviceMs: Long): Int? {
+    var id = scoDeviceId()
+    if (id != null || waitForDeviceMs <= 0L) return id
+    val deadlineNanos = System.nanoTime() + waitForDeviceMs * 1_000_000L
+    while (id == null && System.nanoTime() < deadlineNanos) {
+        delay(100L)
+        id = scoDeviceId()
+    }
+    return id
 }
 
 interface AudioPlatform {
@@ -41,8 +53,8 @@ internal class CommunicationDeviceAudioRoute(
         platform.registerSignalHandling { if (active) onLost() }
     }
 
-    override suspend fun acquireBluetoothSco(): Boolean {
-        val deviceId = platform.scoDeviceId() ?: return false
+    override suspend fun acquireBluetoothSco(waitForDeviceMs: Long): Boolean {
+        val deviceId = platform.awaitScoDeviceId(waitForDeviceMs) ?: return false
         platform.setModeCommunication()
         if (!platform.connectCommunicationDevice(deviceId)) {
             platform.setModeNormal()
@@ -75,8 +87,8 @@ internal class LegacyScoAudioRoute(
         platform.registerSignalHandling { if (active) onLost() }
     }
 
-    override suspend fun acquireBluetoothSco(): Boolean {
-        if (platform.scoDeviceId() == null) return false
+    override suspend fun acquireBluetoothSco(waitForDeviceMs: Long): Boolean {
+        if (platform.awaitScoDeviceId(waitForDeviceMs) == null) return false
         platform.setSpeakerphoneOn(false)
         platform.setModeCommunication()
         platform.startLegacySco()

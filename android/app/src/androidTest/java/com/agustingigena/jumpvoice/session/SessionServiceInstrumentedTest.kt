@@ -64,7 +64,7 @@ private class InstAudio : AudioRoute {
     var released = 0
     var listener: (() -> Unit)? = null
     override fun start(onLost: () -> Unit) { listener = onLost }
-    override suspend fun acquireBluetoothSco(): Boolean { acquired++; return true }
+    override suspend fun acquireBluetoothSco(waitForDeviceMs: Long): Boolean { acquired++; return true }
     override fun release() { released++ }
     override fun stop() = Unit
 }

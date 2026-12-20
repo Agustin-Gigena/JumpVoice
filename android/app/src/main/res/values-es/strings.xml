@@ -56,7 +56,7 @@
     <string name="group_entered">Has ingresado al grupo \"%1$s\"</string>
     <string name="invite_qr_hint">Escaneá este QR para unirte</string>
     <string name="advanced_settings">Ajustes avanzados</string>
-    <string name="advanced_settings_desc">Ecualizador, efectos, compresor y latencia extra</string>
+    <string name="advanced_settings_desc">Ecualizador, efectos, compresor, latencia extra y aviso de conexión</string>
     <string name="transport_preference_title">Transporte preferido</string>
     <string name="transport_wifi_direct">Wi-Fi Direct</string>
     <string name="transport_wifi_direct_desc">Enlace directo, mayor ancho de banda</string>
@@ -66,6 +66,9 @@
     <string name="transport_internet_desc">Conexión directa entre redes</string>
     <string name="extra_latency_title">Latencia extra para calidad</string>
     <string name="extra_latency_value">%1$d ms</string>
+    <string name="announce_delay_title">Retardo del aviso de conexión</string>
+    <string name="announce_delay_value">%1$d s</string>
+    <string name="announce_delay_desc">Espera antes de anunciar el grupo en tus auriculares cuando se conecta una sesión.</string>
     <string name="tab_microphone">Micrófono</string>
     <string name="tab_playback">Reproducción</string>
     <string name="microphone_chain_title">Cadena de micrófono</string>

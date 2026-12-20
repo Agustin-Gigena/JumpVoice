@@ -11,11 +11,18 @@ private class FakeAudioPlatform(
     var scoDeviceId: Int? = 7,
     var selectSucceeds: Boolean = true,
     var legacyConnectResult: Boolean = true,
+    var nullScoResponses: Int = 0,
 ) : AudioPlatform {
     val calls = mutableListOf<String>()
     private var onLost: (() -> Unit)? = null
 
-    override fun scoDeviceId(): Int? = scoDeviceId
+    override fun scoDeviceId(): Int? {
+        if (nullScoResponses > 0) {
+            nullScoResponses--
+            return null
+        }
+        return scoDeviceId
+    }
     override suspend fun connectCommunicationDevice(deviceId: Int): Boolean {
         calls += "select:$deviceId"
         return selectSucceeds
@@ -69,6 +76,26 @@ class AudioRouteTest {
         assertFalse(route.acquireBluetoothSco())
         assertFalse(platform.calls.any { it.startsWith("speaker:") })
         assertFalse(platform.calls.any { it.startsWith("select:") })
+    }
+
+    @Test
+    fun modernRouteWaitsForScoDeviceToBecomeAvailable() = runTest {
+        val platform = FakeAudioPlatform(sdkInt = 35, scoDeviceId = 7, nullScoResponses = 2)
+        val route = AudioRouteFactory(platform).create()
+        route.start {}
+
+        assertTrue(route.acquireBluetoothSco(waitForDeviceMs = 500L))
+        assertEquals(listOf("signal:register", "mode:communication", "select:7"), platform.calls)
+    }
+
+    @Test
+    fun modernRouteGivesUpWaitingForScoDeviceAfterTimeout() = runTest {
+        val platform = FakeAudioPlatform(sdkInt = 35, scoDeviceId = null)
+        val route = AudioRouteFactory(platform).create()
+        route.start {}
+
+        assertFalse(route.acquireBluetoothSco(waitForDeviceMs = 250L))
+        assertEquals(listOf("signal:register"), platform.calls)
     }
 
     @Test

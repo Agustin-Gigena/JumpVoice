@@ -56,7 +56,7 @@
     <string name="group_entered">You joined the group \"%1$s\"</string>
     <string name="invite_qr_hint">Scan this QR to join</string>
     <string name="advanced_settings">Advanced settings</string>
-    <string name="advanced_settings_desc">Equalizer, effects, compressor and extra latency</string>
+    <string name="advanced_settings_desc">Equalizer, effects, compressor, extra latency and connection announcement</string>
     <string name="transport_preference_title">Preferred transport</string>
     <string name="transport_wifi_direct">Wi-Fi Direct</string>
     <string name="transport_wifi_direct_desc">Direct link, higher bandwidth</string>
@@ -66,6 +66,9 @@
     <string name="transport_internet_desc">Direct connection across networks</string>
     <string name="extra_latency_title">Extra latency for quality</string>
     <string name="extra_latency_value">%1$d ms</string>
+    <string name="announce_delay_title">Connection announcement delay</string>
+    <string name="announce_delay_value">%1$d s</string>
+    <string name="announce_delay_desc">Wait before announcing the group in your headset when a session connects.</string>
     <string name="tab_microphone">Microphone</string>
     <string name="tab_playback">Playback</string>
     <string name="microphone_chain_title">Microphone chain</string>

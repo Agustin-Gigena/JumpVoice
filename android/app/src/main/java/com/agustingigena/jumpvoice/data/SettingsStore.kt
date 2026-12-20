@@ -46,6 +46,10 @@ class SettingsStore(
             groupName = if (inviteCode != null) preferences[Keys.GROUP_NAME] else null,
             audioSettings = AudioSettings(
                 extraLatencyMs = preferences[Keys.EXTRA_LATENCY_MS] ?: 0,
+                connectionAnnounceDelaySeconds = (
+                    preferences[Keys.CONNECTION_ANNOUNCE_DELAY_SECONDS]
+                        ?: DEFAULT_CONNECTION_ANNOUNCE_DELAY_SECONDS
+                    ).coerceIn(0, MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS),
                 micChain = preferences.readChain(CHAIN_MIC),
                 playbackChain = preferences.readChain(CHAIN_PLAYBACK),
             ),
@@ -80,6 +84,11 @@ class SettingsStore(
         context.jumpVoiceDataStore.edit { preferences ->
             preferences[Keys.EXTRA_LATENCY_MS] =
                 settings.extraLatencyMs.coerceIn(0, MAX_EXTRA_LATENCY_MS)
+            preferences[Keys.CONNECTION_ANNOUNCE_DELAY_SECONDS] =
+                settings.connectionAnnounceDelaySeconds.coerceIn(
+                    0,
+                    MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS,
+                )
             preferences.writeChain(CHAIN_MIC, settings.micChain)
             preferences.writeChain(CHAIN_PLAYBACK, settings.playbackChain)
         }
@@ -199,6 +208,7 @@ class SettingsStore(
         val GROUP_ID = stringPreferencesKey("group_id")
         val GROUP_NAME = stringPreferencesKey("group_name")
         val EXTRA_LATENCY_MS = intPreferencesKey("audio_extra_latency_ms")
+        val CONNECTION_ANNOUNCE_DELAY_SECONDS = intPreferencesKey("audio_connection_announce_delay_seconds")
         val TRANSPORT_PREFERENCE = stringPreferencesKey("transport_preference")
         val PREMIUM_OWNED = booleanPreferencesKey("premium_owned")
     }

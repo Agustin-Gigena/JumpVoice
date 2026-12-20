@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.util.Log
 import com.agustingigena.jumpvoice.JumpVoiceApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ class SessionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.i("JumpVoiceService", "onStartCommand action=${intent?.action} startId=$startId")
         val container = (application as JumpVoiceApplication).container
         when (intent?.action) {
             ACTION_SHOW_ARMED -> {
@@ -58,6 +60,7 @@ class SessionService : Service() {
     }
 
     override fun onDestroy() {
+        Log.i("JumpVoiceService", "onDestroy")
         running = false
         scope.cancel()
         super.onDestroy()

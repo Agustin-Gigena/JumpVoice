@@ -10,6 +10,7 @@ import com.agustingigena.jumpvoice.data.AudioPreset
 import com.agustingigena.jumpvoice.data.AudioSettings
 import com.agustingigena.jumpvoice.data.ChainSettings
 import com.agustingigena.jumpvoice.data.GroupInviteCodec
+import com.agustingigena.jumpvoice.data.MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS
 import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
 import com.agustingigena.jumpvoice.data.TransportPreference
 import com.agustingigena.jumpvoice.session.ArmResult
@@ -248,6 +249,15 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
     fun setExtraLatencyMs(extraLatencyMs: Int) {
         updateAudioSettings {
             it.copy(extraLatencyMs = extraLatencyMs.coerceIn(0, MAX_EXTRA_LATENCY_MS))
+        }
+    }
+
+    fun setConnectionAnnounceDelaySeconds(seconds: Int) {
+        updateAudioSettings {
+            it.copy(
+                connectionAnnounceDelaySeconds =
+                    seconds.coerceIn(0, MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS),
+            )
         }
     }
 

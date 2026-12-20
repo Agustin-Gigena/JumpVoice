@@ -109,6 +109,7 @@ open class AppContainer(
             runtimePermissions = runtimePermissions,
             transportFactory = transportFactory,
             audioCue = audioCue,
+            trace = { message -> android.util.Log.i("JumpVoiceSession", message) },
         )
     }
 }
