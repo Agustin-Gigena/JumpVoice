@@ -25,7 +25,7 @@ Play. There are no interstitials, video ads or pop-ups.
 ## User guide
 
 - [User Guide (English)](docs/en/user-guide.md)
-- [Guía de uso (Español)](docs/es/user-guide.md)
+- [User Guide (Spanish)](docs/es/user-guide.md)
 
 Both guides include screenshots of onboarding, group invitations and QR,
 audio settings, advanced equalizer/effects, session controls, Bluetooth
@@ -76,7 +76,7 @@ Actions secrets; they are never committed.
 ## Documentation
 
 - [User Guide (English)](docs/en/user-guide.md)
-- [Guía de uso (Español)](docs/es/user-guide.md)
+- [User Guide (Spanish)](docs/es/user-guide.md)
 - [Design spec (Spanish)](docs/superpowers/specs/2026-12-20-jumpvoice-mesh-intercom-design.md)
 - [Implementation plans (Spanish)](docs/superpowers/plans/)
 - [License policy (Spanish)](docs/release/licencia-politica.md)
