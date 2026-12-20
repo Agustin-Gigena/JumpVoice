@@ -1,0 +1,109 @@
+# Play Store: listing, Data Safety, permisos y gates de política
+
+- **App:** JumpVoice
+- **Paquete:** `com.agustingigena.jumpvoice`
+- **Repositorio:** `Agustin-Gigena/JumpVoice`
+- **Política de privacidad:** https://github.com/Agustin-Gigena/JumpVoice/blob/main/docs/release/privacidad.md
+- **Estado:** borrador de trabajo; todos los gates de la sección 6 deben completarse antes de enviar a producción.
+- **Referencias:** `docs/release/spike-monetizacion.md`, `docs/release/licencia-politica.md`, `docs/release/checklist-v1.md`.
+
+## 1. Identidad y listing
+
+- **Nombre:** JumpVoice (no usar “Mesh Intercom”; ver check de marca en la sección 6).
+- **Categoría sugerida:** Comunicación.
+- **Audiencia objetivo:** 13 años o más; no dirigida a niños.
+- **Sitio web / política de privacidad:** URL de GitHub indicada arriba; verificar que sea accesible sin login en ventana privada. Si Play rechaza la URL, publicar el mismo contenido en GitHub Pages y actualizar la URL antes de enviar.
+- **Contacto de desarrollador:** el email público configurado en la cuenta de Play Console. No inventar un email en el repo.
+- **Anuncios:** declarar **“La app contiene anuncios”** (sí). No declarar compras dentro de la app como únicas: hay un producto de pago único; ambos aparecen en el formulario correspondiente.
+- **Acceso a la app:** no hay login ni cuentas; no se requiere instrucción especial de acceso.
+
+### Texto de ficha (inglés)
+
+**Título:** JumpVoice
+
+**Descripción corta:** Group voice over a multi-hop mesh. No accounts, no TURN.
+
+**Descripción completa:**
+JumpVoice is a full-duplex group intercom for 2–4 riders, teams, or field crews on Android 10+. It connects phones over Wi‑Fi Direct, Bluetooth LE L2CAP, and peer-to-peer internet links, forwarding encrypted group voice across multiple hops. No accounts, no app backend, no TURN relay, and no chat/files/location.
+
+Features include Bluetooth intercom triggers (notification confirmation or opt-in hands-free foreground service), independent microphone and playback audio chains, Latency/Balanced/Quality presets, configurable device buffer, automatic jitter buffer, and group invitations by QR, link, or code. Group audio is encrypted end-to-end and keys are protected with Android Keystore.
+
+The free app shows at most one compact banner on the Home screen while idle; ads are hidden during onboarding, permission flows, active sessions, and for JumpVoice Premium users. JumpVoice Premium is a one-time US$5 purchase through Google Play that removes all ads and restores with your Google Play account. Optional donations through GitHub Sponsors do not unlock features.
+
+### Texto de ficha (español)
+
+**Título:** JumpVoice
+
+**Descripción corta:** Voz grupal sobre una mesh multi-salto. Sin cuentas ni TURN.
+
+**Descripción completa:**
+JumpVoice es un intercomunicador grupal full-duplex para 2–4 motociclistas, equipos o cuadrillas en Android 10 o superior. Conecta teléfonos por Wi‑Fi Direct, Bluetooth LE L2CAP y enlaces P2P por internet, reenviando voz grupal cifrada a través de varios saltos. Sin cuentas, sin backend de la aplicación, sin relay TURN y sin chat, archivos ni ubicación.
+
+Incluye disparadores de intercomunicador Bluetooth (confirmación por notificación o manos libres opt-in con servicio en primer plano), cadenas de audio independientes de micrófono y reproducción, presets Latencia/Balanceado/Calidad, búfer de dispositivo configurable, búfer de jitter automático e invitaciones de grupo por QR, enlace o código. El audio grupal se cifra de extremo a extremo y las claves se protegen con Android Keystore.
+
+La app gratuita muestra como máximo un banner compacto en la pantalla de Inicio mientras está inactiva; los anuncios se ocultan durante onboarding, flujos de permisos, sesiones activas y para usuarios de JumpVoice Premium. JumpVoice Premium es una compra única de US$5 mediante Google Play que elimina todos los anuncios y se restaura con la cuenta de Google Play. Las donaciones opcionales mediante GitHub Sponsors no desbloquean funciones.
+
+## 2. Producto de pago y política de billing
+
+- Producto no consumible: `jumpvoice_premium`, precio base US$5, precio localizado mostrado desde `ProductDetails.oneTimePurchaseOfferDetails.formattedPrice`.
+- La app solo usa Google Play Billing para premium. No hay enlace externo de compra para funciones digitales, ni cuenta/servidor de JumpVoice.
+- Restauración: `queryPurchasesAsync` sobre `INAPP` al iniciar, al reanudar y desde el botón “Restaurar compra”; reconocimiento con `acknowledgePurchase` si está pendiente.
+- APK sideload (GitHub Releases): no puede usar Play Billing; la UI muestra “Premium purchases require the Google Play version…” y un enlace a la ficha de Play, sin intentar cobrar.
+- Donaciones: GitHub Sponsors solo abre una página externa; no desbloquea funciones ni se usa para comprar premium. Verificar en el lanzamiento la política vigente de Play sobre enlaces de donación externos; si no cumple, no enviar la app y ajustar antes de publicar.
+
+## 3. Permisos y servicios en primer plano
+
+| Permiso / servicio | Uso en JumpVoice | Justificación para Play |
+|---|---|---|
+| `RECORD_AUDIO` | Captura de voz en sesiones | Función principal de intercomunicador; se pide en tiempo de ejecución con explicación. |
+| `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE` (Android 12+) | Descubrimiento y enlaces BLE / intercomunicador Bluetooth | Descubrir y conectar pares con la invitación del grupo; no se usa para publicidad. |
+| `ACCESS_FINE_LOCATION` (Android 10–12) | Requerido por la plataforma para descubrimiento Wi‑Fi Direct | Solo para descubrimiento local; no se almacena ni se envía a servidores del desarrollador; explicar en el flujo de permisos. |
+| `NEARBY_WIFI_DEVICES` (Android 13+) | Wi‑Fi Direct | Conexión con pares cercanos; sin ubicación. |
+| `POST_NOTIFICATIONS` (Android 13+) | Notificación de sesión y recordatorio de rearme | Servicio en primer plano y confirmación de disparadores. |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Internet P2P, anuncios y Play Billing | Transporte P2P directo, SDK de anuncios y compras; sin backend de JumpVoice. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Modo manos libres opt-in | Servicio iniciado solo con la app visible, con notificación permanente; el modo por defecto es confirmación por notificación. |
+
+Completar en Play Console las declaraciones de servicio en primer plano y, si Play lo solicita, el vídeo de justificación. No declarar ubicación en segundo plano ni exenciones de batería privilegiadas.
+
+## 4. Borrador de Data Safety
+
+Responder en Play Console según la definición vigente y verificar cada fila contra la guía de Data Safety de Google Mobile Ads y el manifiesto final del SDK. El borrador inicial es:
+
+| Categoría | ¿Recopilado por el desarrollador? | ¿Compartido? | Notas para la declaración |
+|---|---|---|---|
+| Información personal (nombre, email, etc.) | No | No | No hay cuentas ni backend; el nombre visible se guarda localmente. |
+| Ubicación | No | No | El permiso de ubicación solo existe en Android 10–12 para descubrimiento Wi‑Fi Direct; no se almacena ni se envía al desarrollador. |
+| Mensajes / audio | No | No | El audio de voz se transmite en tiempo real a los pares del grupo por la mesh/P2P, cifrado; no se almacena ni se envía a servidores del desarrollador. Confirmar definición de “recopilado” con la guía de Play al enviar. |
+| Información financiera | No | No | Google Play Billing procesa el pago; la app no recibe datos de tarjeta. |
+| Identificadores del dispositivo u otros IDs | Sí, mediante AdMob (verificar alcance exacto del SDK) | Sí, con Google para publicidad (verificar) | Declarar el tratamiento del SDK de anuncios y el consentimiento UMP; premium elimina anuncios. |
+| Actividad de la app / interacciones con anuncios | Verificar con la guía del SDK | Verificar | No hay analítica propia ni backend; declarar lo que el SDK de anuncios reporte. |
+| Diagnósticos / fallos | No por el desarrollador | No | Diagnósticos de sesión son locales; confirmar si el SDK de anuncios reporta diagnósticos. |
+| Compras | No por el desarrollador | No | Play Billing gestiona la compra; la app solo consulta el entitlement. |
+
+- **Cifrado en tránsito:** sí para el tráfico de anuncios/billing y para los frames de audio (DTLS de WebRTC + cifrado AEAD de grupo). No hay tráfico al desarrollador.
+- **Eliminación de datos:** no hay cuentas ni servidor; desinstalar borra los datos locales. Las compras se gestionan en Google Play.
+- **Solicitud de eliminación de cuenta:** no aplica; no hay creación de cuentas.
+
+## 5. Pruebas y pista de lanzamiento
+
+1. Subir el AAB firmado del workflow `Release` a la pista de pruebas internas.
+2. Verificar en la build instalada desde Play: UMP en EEA, banner solo en Inicio inactivo, oculto en onboarding/permisos/sesión/premium, compra/restauración con cuenta de licenciatario y reembolso de prueba.
+3. No hacer clic en anuncios de producción durante las pruebas; usar dispositivos de prueba de AdMob o la pista con IDs de prueba cuando corresponda.
+4. Completar closed testing si la cuenta de Play lo exige antes de producción; registrar la fecha y cantidad de testers requerida en `docs/release/checklist-v1.md`.
+5. Promover a producción solo con todos los gates de la sección 6 aprobados.
+
+## 6. Gates bloqueantes de Play Store
+
+- [ ] Revisión legal formal de `LICENSE`, `CLA.md` y política de marca/dominio `JumpVoice` aprobada y registrada en `docs/release/checklist-v1.md`.
+- [ ] URL de privacidad accesible públicamente sin login, con el contenido de `docs/release/privacidad.md` vigente.
+- [ ] Check de política de anuncios: banner único en Inicio inactivo, sin intersticiales/vídeo/pop‑ups, UMP operativo, sin anuncios en onboarding/permisos/sesión/premium; verificado en dispositivo.
+- [ ] Check de política de billing: premium solo con Play Billing; restauración verificada; sideload sin cobro; sin enlaces externos que eludan Play Billing.
+- [ ] Donaciones: enlace de GitHub Sponsors en `FUNDING.yml`, README y SupportScreen; las donaciones no desbloquean funciones; política vigente de Play verificada y registrada.
+- [ ] Data Safety completado y coherente con el SDK de anuncios, UMP y Play Billing; declaración de “contiene anuncios” y compras marcadas.
+- [ ] Cuestionario de clasificación de contenido y audiencia 13+ completos; sin funciones de niños.
+- [ ] Declaraciones de permisos y servicios en primer plano completas; `RECORD_AUDIO`, BLE/Wi‑Fi Direct y notificaciones justificados.
+- [ ] Requisito vigente de target API de Play verificado; si Play exige un target mayor que 35, actualizar `compileSdk`/`targetSdk` y repetir CI antes de enviar.
+- [ ] Requisito vigente de closed testing para cuentas nuevas verificado y cumplido, si aplica.
+- [ ] Icono 512×512, gráfico de funciones 1024×500 y capturas de teléfono cargados en Play Console.
+- [ ] Play App Signing habilitado; AAB firmado por el workflow `Release` subido; APK de GitHub Releases verificado con `apksigner`; sin keystores ni secretos versionados.
+- [ ] Revisión de la ficha en inglés y español sin afirmar que el proyecto es open source ni usar el nombre “Mesh Intercom”.

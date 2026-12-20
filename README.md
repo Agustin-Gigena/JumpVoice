@@ -1,5 +1,6 @@
 # JumpVoice
 
+[![CI](https://github.com/Agustin-Gigena/JumpVoice/actions/workflows/ci.yml/badge.svg)](https://github.com/Agustin-Gigena/JumpVoice/actions/workflows/ci.yml)
 [![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/versions)
 [![License: source-available](https://img.shields.io/badge/license-source--available-orange)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Agustin-Gigena/JumpVoice)](https://github.com/Agustin-Gigena/JumpVoice/releases/latest)
@@ -80,6 +81,7 @@ Actions secrets; they are never committed.
 - [Design spec (Spanish)](docs/superpowers/specs/2026-12-20-jumpvoice-mesh-intercom-design.md)
 - [Implementation plans (Spanish)](docs/superpowers/plans/)
 - [License policy (Spanish)](docs/release/licencia-politica.md)
+- [Play Store policy and privacy checks (Spanish)](docs/release/play-store.md)
 - [Contributing and CLA (Spanish)](CONTRIBUTING.md)
 
 Design specs and implementation plans are maintained in Spanish. The README and
