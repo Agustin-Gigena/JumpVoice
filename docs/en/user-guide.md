@@ -10,7 +10,7 @@ JumpVoice is a group voice intercom for Android 10 and newer. It connects device
 2. Open the APK on the phone and allow installation from that source if Android asks. The official APK is the one published in this repository; builds installed from other sources do not receive updates or Play Billing support.
 3. The first time you open the app, Android may ask for permissions. JumpVoice only requests the permissions needed for each feature (microphone, notifications, nearby devices, location on Android 10–12 and camera for QR scanning).
 
-![Onboarding screen](assets/user-guide/01-onboarding.png)
+![Onboarding screen](../assets/user-guide/01-onboarding.png)
 
 ## First launch
 
@@ -31,13 +31,15 @@ From the home screen you can create a group or join one.
 - **Join a group** accepts the code pasted into the text field or scanned with **Scan QR**. Scanning uses the rear camera and stays in portrait.
 - **Leave group** removes the saved group from this device. **New group** replaces the current group with a fresh key and invitation.
 
-![Home screen with invite QR](assets/user-guide/02-home-group-qr.png)
+![Home screen with invite QR](../assets/user-guide/02-home-group-qr.png)
 
 Share the QR or the invite code only with people you want in the group. Anyone who has the invite can join and decrypt the group audio. The current version uses a group key without forward secrecy; removing a member requires creating a new group.
 
 ## Start a voice session
 
 Use the session controls on the home screen to start, arm or stop a session.
+
+![Session controls](../assets/user-guide/05-session-controls.png)
 
 - **Start session** opens the microphone and joins the active group. Full-duplex audio starts once links are available.
 - **Mute** stops sending your microphone while you keep listening to other participants.
@@ -51,6 +53,8 @@ Local links use Wi-Fi Direct group connections and BLE L2CAP CoC. Bluetooth SCO 
 
 Internet transport is serverless and direct. There is no account and no TURN relay:
 
+![Internet P2P screen](../assets/user-guide/08-internet-p2p.png)
+
 1. One participant creates an internet offer and shows the offer code or QR.
 2. The other participant scans/enters the offer and returns the answer code or QR.
 3. The first participant scans/enters the answer. Both phones connect directly over WebRTC/ICE with STUN-discovered addresses.
@@ -60,6 +64,8 @@ If the networks prevent a direct route, JumpVoice reports the internet link as u
 ## Bluetooth auto-start
 
 Settings → **Bluetooth triggers** lets you choose paired devices, such as a motorcycle intercom, that start or join a group automatically.
+
+![Bluetooth triggers](../assets/user-guide/06-triggers.png)
 
 - Each trigger can be enabled or disabled and can be tied to the current saved group.
 - **Notification confirmation** is the default: when the selected Bluetooth device connects, JumpVoice posts a notification. Tapping it starts the session inside Android's background restrictions.
@@ -72,7 +78,7 @@ When the configured intercom disconnects, the session stops and the microphone i
 
 ### Basic
 
-![Settings screen](assets/user-guide/03-settings.png)
+![Settings screen](../assets/user-guide/03-settings.png)
 
 - **Audio preset** — Latency, Balanced or Quality.
 - **Preferred transport** — Wi-Fi Direct, Bluetooth or Internet P2P.
@@ -81,7 +87,7 @@ When the configured intercom disconnects, the session stops and the microphone i
 
 ### Advanced
 
-![Advanced audio settings](assets/user-guide/04-advanced-audio.png)
+![Advanced audio settings](../assets/user-guide/04-advanced-audio.png)
 
 The advanced screen has separate **Microphone** and **Playback** tabs. Each chain has the same fixed processing order:
 
@@ -103,6 +109,8 @@ Changes are saved on the device and applied to audio sessions. The Bluetooth SCO
 ## Ads, premium and donations
 
 The free APK shows at most one compact banner on the home screen while no session is active. The banner is hidden during onboarding, permission flows, active sessions and for premium users. There are no interstitials, video ads or pop-ups.
+
+![Support and premium](../assets/user-guide/07-support-premium.png)
 
 **Premium** is a one-time non-consumable purchase (5 USD) through Google Play Billing that removes all ads. It restores through the Google Play account and requires no JumpVoice account or server. An APK installed by sideload cannot use Play Billing.
 

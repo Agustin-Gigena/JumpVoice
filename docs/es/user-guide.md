@@ -10,7 +10,7 @@ JumpVoice es una app de intercomunicación grupal para Android 10 o superior. Co
 2. Abrí el APK en el teléfono y permití la instalación desde ese origen si Android lo pide. El APK oficial es el publicado en este repositorio; las builds instaladas desde otros orígenes no reciben actualizaciones ni soporte de Play Billing.
 3. La primera vez que abrís la app, Android puede pedir permisos. JumpVoice solo solicita los necesarios para cada función (micrófono, notificaciones, dispositivos cercanos, ubicación en Android 10–12 y cámara para leer QR).
 
-![Pantalla de bienvenida](assets/user-guide/01-onboarding.png)
+![Pantalla de bienvenida](../assets/user-guide/01-onboarding.png)
 
 ## Primer inicio
 
@@ -31,13 +31,15 @@ Desde la pantalla principal podés crear un grupo o unirte a uno.
 - **Unirse a un grupo** acepta el código pegado en el campo o escaneado con **Escanear QR**. El escáner usa la cámara trasera y queda en vertical.
 - **Salir del grupo** borra el grupo guardado de este dispositivo. **Nuevo grupo** reemplaza el grupo actual por una clave e invitación nuevas.
 
-![Pantalla principal con QR de invitación](assets/user-guide/02-home-group-qr.png)
+![Pantalla principal con QR de invitación](../assets/user-guide/02-home-group-qr.png)
 
 Compartí el QR o el código solo con las personas que querés en el grupo. Cualquiera que tenga la invitación puede unirse y descifrar el audio del grupo. Esta versión usa una clave de grupo sin forward secrecy; para sacar a un miembro hay que crear un grupo nuevo.
 
 ## Iniciar una sesión de voz
 
 Usá los controles de sesión de la pantalla principal para iniciar, armar o detener una sesión.
+
+![Controles de sesión](../assets/user-guide/05-session-controls.png)
 
 - **Iniciar sesión** abre el micrófono y se une al grupo activo. El audio full-duplex empieza en cuanto hay enlaces disponibles.
 - **Silenciar** deja de enviar tu micrófono mientras seguís escuchando a los demás.
@@ -51,6 +53,8 @@ Los enlaces locales usan grupos de Wi-Fi Direct y BLE L2CAP CoC. Se usa Bluetoot
 
 El transporte por internet no usa servidor ni relay TURN:
 
+![Pantalla de Internet P2P](../assets/user-guide/08-internet-p2p.png)
+
 1. Un participante crea una oferta de internet y muestra el código o QR de oferta.
 2. El otro participante escanea o ingresa la oferta y devuelve el código o QR de respuesta.
 3. El primero escanea o ingresa la respuesta. Los dos teléfonos se conectan directo por WebRTC/ICE con direcciones obtenidas por STUN.
@@ -60,6 +64,8 @@ Si las redes impiden una ruta directa, JumpVoice informa el enlace de internet c
 ## Autoarranque por Bluetooth
 
 Ajustes → **Disparadores Bluetooth** permite elegir dispositivos emparejados, como un intercomunicador de moto, que inician o se unen a un grupo automáticamente.
+
+![Disparadores Bluetooth](../assets/user-guide/06-triggers.png)
 
 - Cada disparador se puede activar o desactivar y asociar al grupo guardado actual.
 - **Confirmación por notificación** es el modo por defecto: cuando se conecta el dispositivo Bluetooth elegido, JumpVoice publica una notificación. Tocarla inicia la sesión dentro de las restricciones de segundo plano de Android.
@@ -72,7 +78,7 @@ Cuando el intercomunicador configurado se desconecta, la sesión se detiene y el
 
 ### Básicos
 
-![Pantalla de Ajustes](assets/user-guide/03-settings.png)
+![Pantalla de Ajustes](../assets/user-guide/03-settings.png)
 
 - **Preset de audio** — Latencia, Balanceado o Calidad.
 - **Transporte preferido** — Wi-Fi Direct, Bluetooth o Internet P2P.
@@ -81,7 +87,7 @@ Cuando el intercomunicador configurado se desconecta, la sesión se detiene y el
 
 ### Avanzados
 
-![Ajustes avanzados de audio](assets/user-guide/04-advanced-audio.png)
+![Ajustes avanzados de audio](../assets/user-guide/04-advanced-audio.png)
 
 La pantalla avanzada tiene pestañas separadas de **Micrófono** y **Reproducción**. Cada cadena respeta este orden fijo:
 
@@ -103,6 +109,8 @@ Los cambios se guardan en el dispositivo y se aplican a las sesiones de audio. E
 ## Anuncios, premium y donaciones
 
 El APK gratuito muestra como máximo un banner compacto en la pantalla principal mientras no hay una sesión activa. El banner se oculta durante el onboarding, los flujos de permisos, las sesiones activas y para usuarios premium. No hay intersticiales, anuncios de vídeo ni pop-ups.
+
+![Soporte y premium](../assets/user-guide/07-support-premium.png)
 
 **Premium** es una compra única no consumible (5 USD) mediante Google Play Billing que elimina todos los anuncios. Se restaura con la cuenta de Google Play y no requiere cuenta ni servidor de JumpVoice. Un APK instalado por sideload no puede usar Play Billing.
 
