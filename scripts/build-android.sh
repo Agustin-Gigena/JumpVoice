@@ -30,9 +30,9 @@ fi
 mkdir -p android/app/src/main/jniLibs
 
 echo "[1/3] Building Rust native libraries for Android"
-cargo ndk -t arm64-v8a -t x86_64 \
-  -o android/app/src/main/jniLibs \
-  build -p jumpvoice-bindings --release
+ cargo ndk -P 29 -t arm64-v8a -t x86_64 \
+   -o android/app/src/main/jniLibs \
+   build -p jumpvoice-bindings --release
 
 echo "[2/3] Generating Kotlin bindings"
 cargo run -p jumpvoice-bindings --bin uniffi-bindgen -- generate \
