@@ -18,6 +18,7 @@ const TAG_LEN: usize = 16;
 pub enum FrameKind {
     Audio = 1,
     Control = 2,
+    Presence = 3,
 }
 
 impl FrameKind {
@@ -25,6 +26,7 @@ impl FrameKind {
         match value {
             1 => Ok(Self::Audio),
             2 => Ok(Self::Control),
+            3 => Ok(Self::Presence),
             _ => Err(FrameError::InvalidKind),
         }
     }

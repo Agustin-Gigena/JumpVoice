@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -13,6 +14,7 @@ use crate::audio::resample::Resampler;
 use crate::audio::settings::AudioSettings;
 use crate::audio::{AudioError, INTERNAL_SAMPLE_RATE, OPUS_FRAME_SAMPLES};
 use crate::ids::NodeId;
+use crate::presence::SpeakingTracker;
 
 pub enum WorkerCommand {
     Remote {
@@ -53,6 +55,7 @@ pub struct AudioRuntime {
     device_stats: Arc<DeviceStats>,
     device_failed: Arc<AtomicBool>,
     device_info: Option<DeviceStreamInfo>,
+    speaking: Arc<Mutex<SpeakingTracker>>,
 }
 
 impl AudioRuntime {
@@ -72,6 +75,7 @@ impl AudioRuntime {
             device_stats: Arc::new(DeviceStats::default()),
             device_failed: Arc::new(AtomicBool::new(false)),
             device_info: None,
+            speaking: Arc::new(Mutex::new(SpeakingTracker::default())),
         })
     }
 
@@ -89,7 +93,8 @@ impl AudioRuntime {
             stats: device_stats,
             failed: device_failed,
         } = streams;
-        let engine = AudioEngine::new(self.settings.clone())?;
+        let engine =
+            AudioEngine::new_with_speaking(self.settings.clone(), Arc::clone(&self.speaking))?;
         let (control_tx, control_rx) = mpsc::channel::<WorkerCommand>();
         let (encoded_tx, encoded_rx) = mpsc::channel::<EncodedFrame>();
         let stop = Arc::new(AtomicBool::new(false));
@@ -249,6 +254,20 @@ impl AudioRuntime {
     pub fn device_failed(&self) -> bool {
         self.device_failed.load(Ordering::Relaxed)
     }
+
+    pub fn speaking_nodes(&self, now_ms: u64) -> BTreeSet<NodeId> {
+        self.speaking
+            .lock()
+            .map(|tracker| tracker.speaking_nodes(now_ms))
+            .unwrap_or_default()
+    }
+
+    pub fn local_speaking(&self, now_ms: u64) -> bool {
+        self.speaking
+            .lock()
+            .map(|tracker| tracker.local_speaking(now_ms))
+            .unwrap_or(false)
+    }
 }
 
 impl Drop for AudioRuntime {
@@ -318,7 +337,9 @@ fn run_worker(mut context: WorkerContext) -> Result<(), AudioError> {
         if !captured.is_empty() {
             capture_resampler.process(&captured, &mut resampled);
             encoded.clear();
-            context.engine.push_mic(&resampled, &mut encoded)?;
+            context
+                .engine
+                .push_mic_at(&resampled, now_ms, &mut encoded)?;
             for frame in encoded.drain(..) {
                 let _ = context.encoded_tx.send(frame);
             }

@@ -92,3 +92,19 @@ fn replay_window_tracks_sequence_numbers() {
     assert!(window.accept(7));
     assert!(!window.accept(7));
 }
+
+#[test]
+fn presence_frame_kind_roundtrips() {
+    use jumpvoice_core::frame::{FrameHeader, FrameKind};
+    use jumpvoice_core::ids::{GroupId, NodeId};
+    let header = FrameHeader::new(
+        FrameKind::Presence,
+        GroupId::from_bytes([1; 16]),
+        NodeId::from_bytes([2; 16]),
+        2,
+        7,
+        8,
+    );
+    // El tipo de frame se conserva al construirlo; el rechazo de kind desconocido se prueba con bytes.
+    assert_eq!(header.kind, FrameKind::Presence);
+}

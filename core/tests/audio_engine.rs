@@ -170,3 +170,35 @@ fn rejects_oversized_remote_packets_before_they_reach_the_mixer() {
     assert_eq!(engine.stats().decoded_frames, 0);
     assert!(output.iter().all(|sample| *sample == 0.0));
 }
+
+#[test]
+fn remote_speaking_is_tracked_by_source_rms() {
+    use jumpvoice_core::audio::engine::AudioEngine;
+    use jumpvoice_core::audio::settings::AudioSettings;
+    use jumpvoice_core::ids::NodeId;
+    use jumpvoice_core::presence::SpeakingTracker;
+    use std::sync::{Arc, Mutex};
+
+    let settings = AudioSettings::default();
+    let tracker = Arc::new(Mutex::new(SpeakingTracker::default()));
+    let mut receiver = AudioEngine::new_with_speaking(settings.clone(), tracker.clone()).unwrap();
+    let mut sender = AudioEngine::new(settings).unwrap();
+    let source = NodeId::from_bytes([9; 16]);
+    let frame = [0.25_f32; 960];
+    let mut encoded = Vec::new();
+    let mut input = frame.to_vec();
+    // Se usa el encoder de un motor emisor para obtener un payload Opus válido.
+    let mut pushes = 0;
+    sender.push_mic_at(&input, 0, &mut encoded).unwrap();
+    // El bloque de 960 muestras se encola; el encoder emite cuando completa su frame de 20 ms.
+    while encoded.is_empty() && pushes < 10 {
+        pushes += 1;
+        input.extend_from_slice(&frame);
+        sender.push_mic_at(&input, pushes, &mut encoded).unwrap();
+    }
+    let payload = encoded.into_iter().next().expect("encoded frame").payload;
+    receiver.push_remote(source, 1, payload, 100).unwrap();
+    let mut output = [0.0_f32; 960];
+    receiver.render_playback(160, &mut output).unwrap();
+    assert!(tracker.lock().unwrap().is_speaking(source, 160));
+}

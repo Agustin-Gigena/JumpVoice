@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use crate::audio::dsp::AudioChain;
 use crate::audio::jitter::{JitterAction, JitterBuffer};
@@ -7,6 +8,7 @@ use crate::audio::opus::{EncodedFrame, OpusDecoder, OpusEncoder};
 use crate::audio::settings::AudioSettings;
 use crate::audio::{AudioError, NNNOISELESS_FRAME_SAMPLES, OPUS_FRAME_SAMPLES};
 use crate::ids::NodeId;
+use crate::presence::SpeakingTracker;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EngineStats {
@@ -40,10 +42,18 @@ pub struct AudioEngine {
     decode_errors: u64,
     mic_frames_encoded: u64,
     playback_frames_rendered: u64,
+    speaking: Arc<Mutex<SpeakingTracker>>,
 }
 
 impl AudioEngine {
     pub fn new(settings: AudioSettings) -> Result<Self, AudioError> {
+        Self::new_with_speaking(settings, Arc::new(Mutex::new(SpeakingTracker::default())))
+    }
+
+    pub fn new_with_speaking(
+        settings: AudioSettings,
+        speaking: Arc<Mutex<SpeakingTracker>>,
+    ) -> Result<Self, AudioError> {
         settings.validate()?;
         let encoder = OpusEncoder::new(&settings.effective_encoder_config())?;
         Ok(Self {
@@ -58,6 +68,7 @@ impl AudioEngine {
             mic_frames_encoded: 0,
             playback_frames_rendered: 0,
             settings,
+            speaking,
         })
     }
 
@@ -82,6 +93,22 @@ impl AudioEngine {
         samples_48k: &[f32],
         out: &mut Vec<EncodedFrame>,
     ) -> Result<(), AudioError> {
+        self.push_mic_at(samples_48k, 0, out)
+    }
+
+    pub fn push_mic_at(
+        &mut self,
+        samples_48k: &[f32],
+        now_ms: u64,
+        out: &mut Vec<EncodedFrame>,
+    ) -> Result<(), AudioError> {
+        if !samples_48k.is_empty() {
+            let rms =
+                (samples_48k.iter().map(|s| s * s).sum::<f32>() / samples_48k.len() as f32).sqrt();
+            if let Ok(mut tracker) = self.speaking.lock() {
+                tracker.observe_local(rms, false, now_ms);
+            }
+        }
         for &sample in samples_48k {
             self.mic_input.push(sample);
             if self.mic_input.len() == NNNOISELESS_FRAME_SAMPLES {
@@ -129,31 +156,40 @@ impl AudioEngine {
         output: &mut [f32; OPUS_FRAME_SAMPLES],
     ) -> Result<(), AudioError> {
         let mut frames: Vec<[f32; OPUS_FRAME_SAMPLES]> = Vec::with_capacity(self.sources.len());
+        let speaking = Arc::clone(&self.speaking);
         let mut decode_errors = self.decode_errors;
-        for state in self.sources.values_mut() {
+        for (source, state) in self.sources.iter_mut() {
+            let mut push = |frame: [f32; OPUS_FRAME_SAMPLES]| {
+                let rms =
+                    (frame.iter().map(|s| s * s).sum::<f32>() / OPUS_FRAME_SAMPLES as f32).sqrt();
+                if let Ok(mut tracker) = speaking.lock() {
+                    tracker.observe_frame(*source, rms, now_ms);
+                }
+                frames.push(frame);
+            };
             match state.jitter.next_action(now_ms) {
                 JitterAction::Silence => {}
                 JitterAction::Packet(payload) => match state.decoder.decode(&payload) {
-                    Ok(frame) => frames.push(frame),
+                    Ok(frame) => push(frame),
                     Err(_) => {
                         decode_errors += 1;
                         if let Ok(frame) = state.decoder.conceal_plc() {
-                            frames.push(frame);
+                            push(frame);
                         }
                     }
                 },
                 JitterAction::Fec(payload) => match state.decoder.decode_fec(&payload) {
-                    Ok(frame) => frames.push(frame),
+                    Ok(frame) => push(frame),
                     Err(_) => {
                         decode_errors += 1;
                         if let Ok(frame) = state.decoder.conceal_plc() {
-                            frames.push(frame);
+                            push(frame);
                         }
                     }
                 },
                 JitterAction::Conceal => {
                     if let Ok(frame) = state.decoder.conceal_plc() {
-                        frames.push(frame);
+                        push(frame);
                     }
                 }
             }
