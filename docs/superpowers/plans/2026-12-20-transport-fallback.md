@@ -12,6 +12,7 @@
 
 - Rust propio: `#![forbid(unsafe_code)]`; prohibido `unsafe`, `std::mem::forget`, `Box::leak`, `std::mem::transmute`, `std::ptr::write`, `std::ptr::read`, `ManuallyDrop::drop`, `String::from_raw_parts` y `Vec::from_raw_parts`.
 - Orden fijo de fallback: Wi‑Fi Direct → Bluetooth LE L2CAP → Internet P2P; sin selector de preferencia por el usuario.
+- Mientras la sesión está activa, mostrar un estado visible de conexión derivado de los transportes autenticados: `Conectado · Wi‑Fi Direct`, `Conectado · Bluetooth`, `Conectado · Internet P2P` (o la combinación conectada) y `Conectando…` si todavía no hay ninguno.
 - Internet P2P no usa servidor de señalización ni TURN: la oferta/respuesta se intercambia por QR/código.
 - Strings Android en inglés (`values/`) y español (`values-es/`); código y commits en inglés.
 - No stagear `.agents/`, `.codex/`, `.opencode/`, `PRODUCT.md`, `skills-lock.json`, `android/app/src/main/jniLibs/` ni bindings generados.
@@ -187,11 +188,11 @@ git commit -m "feat(bindings): expose authenticated link kinds to Android"
 
 **Interfaces:**
 - Consume: `SessionCore.connectedLinkKinds()`, `startInternetOffer()`, `SessionAudioCue`, `LOCAL_TRANSPORT_ORDER`.
-- Produce: `SessionStatus.transportFallback: TransportFallback?`, `SessionStatus.internetFallbackOffer: String?`; `SessionAudioCue.playTransportFallback(fallback: TransportFallback) {}`; `SessionCoordinator` con `fallbackJob`.
+- Produce: `SessionStatus.transportFallback: TransportFallback?`, `SessionStatus.internetFallbackOffer: String?`, `SessionStatus.connectedTransports: Set<ConnectionTransport>`; `SessionAudioCue.playTransportFallback(fallback: TransportFallback) {}`; `SessionCoordinator` con `fallbackJob`.
 
 - [ ] **Paso 1: Escribir tests de fallback con tiempo virtual**
 
-En `SessionCoordinatorTest.kt`, hacer que `FakeCore` tenga `var connectedKinds: Set<LinkKind> = emptySet()` y `override fun connectedLinkKinds() = connectedKinds`; agregar un fake de audio con `fallbackEvents = mutableListOf<TransportFallback>()`. Cambiar el `Fixture` para crear el coordinador con `backgroundScope` (no `TestScope`) y usar `StandardTestDispatcher(testScheduler)` para que los loops de polling no bloqueen `advanceUntilIdle()` de otros tests. Agregar:
+En `SessionCoordinatorTest.kt`, hacer que `FakeCore` tenga `var connectedKinds: Set<LinkKind> = emptySet()`, `var internetStateValue = "none"`, `override fun connectedLinkKinds() = connectedKinds` y `override fun internetState() = internetStateValue`; agregar un fake de audio con `fallbackEvents = mutableListOf<TransportFallback>()`. Cambiar el `Fixture` para crear el coordinador con `backgroundScope` (no `TestScope`) y usar `StandardTestDispatcher(testScheduler)` para que los loops de polling no bloqueen `advanceUntilIdle()` de otros tests. Agregar:
 
 ```kotlin
 @Test
@@ -203,6 +204,21 @@ fun fallbackStartsBluetoothAfterGraceWithoutLocalLink() = runTest {
     runCurrent()
     assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.startedKinds)
     assertEquals(listOf(TransportFallback.TO_BLUETOOTH), f.cue.fallbackEvents)
+}
+
+@Test
+fun statusPublishesConnectedTransportsFromCore() = runTest {
+    val f = Fixture(this)
+    f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+    f.cores.core.connectedKinds = setOf(LinkKind.WIFI_DIRECT)
+    f.cores.core.internetStateValue = "connected"
+    assertTrue(f.coordinator.startManualSession())
+    advanceTimeBy(FALLBACK_POLL_MS)
+    runCurrent()
+    assertEquals(
+        setOf(ConnectionTransport.WIFI_DIRECT, ConnectionTransport.INTERNET),
+        f.coordinator.status.value.connectedTransports,
+    )
 }
 
 @Test
@@ -231,6 +247,7 @@ En `SessionModels.kt` agregar:
 
 ```kotlin
 enum class TransportFallback { TO_BLUETOOTH, TO_INTERNET }
+enum class ConnectionTransport { WIFI_DIRECT, BLE_L2CAP, INTERNET }
 ```
 
 y ampliar `SessionStatus`:
@@ -238,6 +255,7 @@ y ampliar `SessionStatus`:
 ```kotlin
 val transportFallback: TransportFallback? = null,
 val internetFallbackOffer: String? = null,
+val connectedTransports: Set<ConnectionTransport> = emptySet(),
 ```
 
 En `SessionPorts.kt` (si no vino del plan de avatares) convertir `SessionAudioCue` en interfaz y agregar:
@@ -256,6 +274,7 @@ private var transportFallbackJob: Job? = null
 private var bleFallbackStarted = false
 private var internetFallbackStarted = false
 private var internetFallbackTriggered = false
+private var connectedTransports: Set<ConnectionTransport> = emptySet()
 ```
 
 Reemplazar `startTransportsLocked` por:
@@ -263,6 +282,7 @@ Reemplazar `startTransportsLocked` por:
 ```kotlin
 private fun startTransportsLocked(core: SessionCore) {
     transportStates.clear()
+    connectedTransports = emptySet()
     bleFallbackStarted = false
     internetFallbackStarted = false
     internetFallbackTriggered = false
@@ -310,11 +330,24 @@ private suspend fun runTransportFallback(core: SessionCore) {
         val connected = withContext(ioDispatcher) {
             runCatching { core.connectedLinkKinds() }.getOrDefault(emptySet())
         }
+        val internetConnected = withContext(ioDispatcher) {
+            runCatching { core.internetState() == "connected" }.getOrDefault(false)
+        }
+        val connectedSnapshot = buildSet {
+            if (LinkKind.WIFI_DIRECT in connected) add(ConnectionTransport.WIFI_DIRECT)
+            if (LinkKind.BLE_L2CAP in connected) add(ConnectionTransport.BLE_L2CAP)
+            if (internetConnected) add(ConnectionTransport.INTERNET)
+        }
         val localConnected = connected.any { it == LinkKind.WIFI_DIRECT || it == LinkKind.BLE_L2CAP }
+        val anyConnected = localConnected || internetConnected
         var startInternet = false
         mutex.withLock {
             if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
-            if (!localConnected) {
+            if (connectedTransports != connectedSnapshot) {
+                connectedTransports = connectedSnapshot
+                publish()
+            }
+            if (!anyConnected) {
                 val wifiState = transportStates[LinkKind.WIFI_DIRECT]
                 maybeStartBleFallbackLocked(
                     core,
@@ -372,7 +405,7 @@ private fun announceLocked(action: () -> Unit) {
 
 En `scheduleConnectionCue`, al ejecutar el aviso local: `audioCue.playConnected(groupName)`, `localAnnouncementPending = false`, y drenar `queuedAnnouncements.removeFirst()()` en orden. Los avisos de participantes y fallback usan `announceLocked { ... }`.
 
-En `stopSessionLocked()` cancelar `transportFallbackJob`, resetear flags y limpiar `queuedAnnouncements`; en `publish()` conservar `participants` y `transportFallback`/`internetFallbackOffer` actuales según estado activo.
+En `stopSessionLocked()` cancelar `transportFallbackJob`, resetear flags, `connectedTransports = emptySet()` y limpiar `queuedAnnouncements`; en `publish()` conservar `participants`, `connectedTransports` y `transportFallback`/`internetFallbackOffer` actuales según estado activo.
 
 En `AndroidSessionPorts.kt` implementar `playTransportFallback`:
 
@@ -408,8 +441,8 @@ git commit -m "feat(android): add automatic transport fallback and notifications
 - Test: `android/app/src/test/java/com/agustingigena/jumpvoice/ui/JumpVoiceViewModelTest.kt`
 
 **Interfaces:**
-- Consume: `SessionStatus.transportFallback`, `internetFallbackOffer`, `SessionPhase`.
-- Produce: `AppState.transportNotice: String?`, `AppState.openInternetP2p: Boolean`, `consumeInternetFallbackOpen()`; strings de fallback; navegación a `InternetScreen`.
+- Consume: `SessionStatus.transportFallback`, `internetFallbackOffer`, `connectedTransports`, `SessionPhase`.
+- Produce: `AppState.transportNotice: String?`, `AppState.openInternetP2p: Boolean`, `consumeInternetFallbackOpen()`; strings de fallback y estado de conexión; navegación a `InternetScreen`.
 
 - [ ] **Paso 1: Agregar strings y camino de navegación**
 
@@ -418,6 +451,8 @@ Agregar a `values/strings.xml`:
 ```xml
 <string name="fallback_to_bluetooth">No Wi-Fi Direct link. Trying Bluetooth.</string>
 <string name="fallback_to_internet">No local connection. Opening Internet P2P.</string>
+<string name="connection_status_connected">Connected · %1$s</string>
+<string name="connection_status_connecting">Connecting…</string>
 ```
 
 Agregar a `values-es/strings.xml`:
@@ -425,6 +460,8 @@ Agregar a `values-es/strings.xml`:
 ```xml
 <string name="fallback_to_bluetooth">Sin enlace Wi‑Fi Direct. Probando Bluetooth.</string>
 <string name="fallback_to_internet">Sin conexión local. Abriendo Internet P2P.</string>
+<string name="connection_status_connected">Conectado · %1$s</string>
+<string name="connection_status_connecting">Conectando…</string>
 ```
 
 En `JumpVoiceViewModel.kt`, dentro del collector de `sessionController.status`, mapear:
@@ -452,7 +489,40 @@ LaunchedEffect(state.openInternetP2p) {
 
 Asegurarse de que la ruta `internet` se pueda abrir desde este efecto sin perder el `internetOfferCode` ya cargado.
 
-En `SessionControls.kt`, mostrar el aviso de texto debajo de los controles/participantes:
+En `SessionControls.kt`, dentro de la tarjeta y cuando `state.session.phase == SessionPhase.ACTIVE`, mostrar debajo de `activeGroupId` el estado de conexión:
+
+```kotlin
+if (state.session.phase == SessionPhase.ACTIVE) {
+    Text(
+        text = connectionStatusText(state.session.connectedTransports),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+```
+
+Agregar el helper al final de `SessionControls.kt`:
+
+```kotlin
+@Composable
+private fun connectionStatusText(transports: Set<ConnectionTransport>): String {
+    val labels = mapOf(
+        ConnectionTransport.WIFI_DIRECT to stringResource(R.string.transport_wifi_direct),
+        ConnectionTransport.BLE_L2CAP to stringResource(R.string.transport_bluetooth),
+        ConnectionTransport.INTERNET to stringResource(R.string.transport_internet),
+    )
+    val names = ConnectionTransport.entries.filter { it in transports }.map { labels.getValue(it) }
+    return if (names.isEmpty()) {
+        stringResource(R.string.connection_status_connecting)
+    } else {
+        stringResource(R.string.connection_status_connected, names.joinToString(" + "))
+    }
+}
+```
+
+Importar `com.agustingigena.jumpvoice.session.ConnectionTransport` en `SessionControls.kt`.
+
+También mostrar el aviso de texto debajo de los controles/participantes:
 
 ```kotlin
 state.transportNotice?.let { notice ->
@@ -469,14 +539,27 @@ En `InternetScreen.kt`, mostrar el mismo aviso si `state.transportNotice != null
 
 - [ ] **Paso 2: Agregar test de ViewModel para aviso y evento de apertura**
 
-En `JumpVoiceViewModelTest.kt`, agregar un caso con un `SessionController` falso que emita `SessionStatus(phase = ACTIVE, transportFallback = TransportFallback.TO_INTERNET, internetFallbackOffer = "offer-code")` y verificar:
+En `JumpVoiceViewModelTest.kt`, agregar un caso con un `SessionController` falso que emita `SessionStatus(phase = ACTIVE, transportFallback = TransportFallback.TO_INTERNET, internetFallbackOffer = "offer-code", connectedTransports = setOf(ConnectionTransport.INTERNET))` y verificar:
 
 ```kotlin
 assertEquals("Sin conexión local. Abriendo Internet P2P.", viewModel.state.value.transportNotice)
 assertTrue(viewModel.state.value.openInternetP2p)
 assertEquals("offer-code", viewModel.state.value.internetOfferCode)
+assertEquals(setOf(ConnectionTransport.INTERNET), viewModel.state.value.session.connectedTransports)
 viewModel.consumeInternetFallbackOpen()
 assertFalse(viewModel.state.value.openInternetP2p)
+```
+
+En `TransportFallbackOrderTest.kt`, agregar un test del orden de presentación de transportes conectados:
+
+```kotlin
+@Test
+fun connectedTransportOrderIsWifiThenBluetoothThenInternet() {
+    assertEquals(
+        listOf(ConnectionTransport.WIFI_DIRECT, ConnectionTransport.BLE_L2CAP, ConnectionTransport.INTERNET),
+        ConnectionTransport.entries,
+    )
+}
 ```
 
 - [ ] **Paso 3: Ejecutar tests y verificación en emulador**
@@ -484,13 +567,13 @@ assertFalse(viewModel.state.value.openInternetP2p)
 Run: `./android/gradlew -p android :app:testDebugUnitTest --tests 'com.agustingigena.jumpvoice.ui.JumpVoiceViewModelTest' --tests 'com.agustingigena.jumpvoice.session.SessionCoordinatorTest'`
 Expected: PASS.
 
-Instalar el APK debug en el emulador y verificar: Ajustes muestra la tarjeta informativa sin radios; con una sesión activa sin pares locales y tras el timeout se abre Internet P2P una vez con oferta/QR visible; el aviso de fallback aparece en texto y el log `JumpVoiceCue` registra la locución.
+Instalar el APK debug en el emulador y verificar: Ajustes muestra la tarjeta informativa sin radios; con una sesión activa sin pares locales y tras el timeout se abre Internet P2P una vez con oferta/QR visible; el aviso de fallback aparece en texto y el log `JumpVoiceCue` registra la locución; en la tarjeta de sesión se ve `Conectado · Wi‑Fi Direct`/`Bluetooth`/`Internet P2P` según el enlace autenticado, o `Conectando…` mientras no hay ninguno.
 
 - [ ] **Paso 4: Commit**
 
 ```bash
-git add android/app/src/main/java/com/agustingigena/jumpvoice/ui/JumpVoiceViewModel.kt android/app/src/main/java/com/agustingigena/jumpvoice/ui/JumpVoiceApp.kt android/app/src/main/java/com/agustingigena/jumpvoice/ui/SessionControls.kt android/app/src/main/java/com/agustingigena/jumpvoice/ui/InternetScreen.kt android/app/src/main/res/values/strings.xml android/app/src/main/res/values-es/strings.xml android/app/src/test/java/com/agustingigena/jumpvoice/ui/JumpVoiceViewModelTest.kt
-git commit -m "feat(android): show transport fallback notices and open Internet P2P offer"
+git add android/app/src/main/java/com/agustingigena/jumpvoice/ui/JumpVoiceViewModel.kt android/app/src/main/java/com/agustingigena/jumpvoice/ui/JumpVoiceApp.kt android/app/src/main/java/com/agustingigena/jumpvoice/ui/SessionControls.kt android/app/src/main/java/com/agustingigena/jumpvoice/ui/InternetScreen.kt android/app/src/main/res/values/strings.xml android/app/src/main/res/values-es/strings.xml android/app/src/test/java/com/agustingigena/jumpvoice/ui/JumpVoiceViewModelTest.kt android/app/src/test/java/com/agustingigena/jumpvoice/session/TransportFallbackOrderTest.kt
+git commit -m "feat(android): show transport fallback notices and connection status"
 ```
 
 ---
