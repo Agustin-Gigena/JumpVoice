@@ -5,6 +5,10 @@
 [![License: source-available](https://img.shields.io/badge/license-source--available-orange)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Agustin-Gigena/JumpVoice)](https://github.com/Agustin-Gigena/JumpVoice/releases/latest)
 
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="JumpVoice" width="360">
+</p>
+
 **Group voice over a multi-hop mesh — no accounts, no app backend, no TURN.**
 
 JumpVoice is an Android intercom for 2–4 riders, teams or field crews. Phones
