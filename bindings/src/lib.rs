@@ -1,6 +1,7 @@
 uniffi::setup_scaffolding!();
 
 pub mod audio;
+pub mod session;
 
 use jumpvoice_core::invite::{Invite, InviteError};
 

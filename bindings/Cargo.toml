@@ -13,5 +13,8 @@ name = "uniffi-bindgen"
 path = "uniffi-bindgen.rs"
 
 [dependencies]
+getrandom = "0.2"
+hmac = "0.12"
 jumpvoice-core = { path = "../core" }
+sha2 = "0.10"
 uniffi = { version = "0.33", features = ["cli"] }

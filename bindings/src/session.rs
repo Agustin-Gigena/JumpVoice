@@ -1,0 +1,700 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
+use jumpvoice_core::audio::runtime::AudioRuntime;
+use jumpvoice_core::audio::settings as core_settings;
+use jumpvoice_core::frame::{open_frame, seal_frame, FrameHeader, FrameKind};
+use jumpvoice_core::handshake::{auth_tag, verify_peer, Hello};
+use jumpvoice_core::ids::{GroupId, NodeId};
+use jumpvoice_core::invite::{Invite, InviteError};
+use jumpvoice_core::routing::link_state::{
+    ApplyOutcome, LinkAdvertisement, LinkStateAdvertisement,
+};
+use jumpvoice_core::routing::metric::Transport;
+use jumpvoice_core::routing::router::{ForwardDecision, MeshRouter, RouterConfig, DEFAULT_TTL};
+
+use crate::audio::AudioSettings;
+use crate::FfiError;
+
+type HmacSha256 = Hmac<Sha256>;
+
+const MAX_PACKET_BYTES: usize = 8192;
+const MAX_LINK_BUFFER_BYTES: usize = 131_072;
+const AUDIO_STREAM: u32 = 1;
+const PACKET_HELLO: u8 = 1;
+const PACKET_AUTH: u8 = 2;
+const PACKET_DATA: u8 = 3;
+const HELLO_BYTES: usize = 1 + 1 + 16 + 16 + 32;
+const ADVERT_FIXED_BYTES: usize = 1 + 16 + 8 + 2;
+const ADVERT_LINK_BYTES: usize = 16 + 1 + 4 + 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LinkKind {
+    WifiDirect,
+    BleL2cap,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SessionConfig {
+    pub invite_code: String,
+    pub display_name: String,
+    pub preset: String,
+    pub buffer_ms: u32,
+}
+
+#[uniffi::export(callback_interface)]
+pub trait TransportLinkIo: Send + Sync {
+    fn write(&self, bytes: Vec<u8>) -> bool;
+    fn close(&self);
+}
+
+#[derive(uniffi::Object)]
+pub struct Session {
+    shared: Arc<SharedSession>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+struct SharedSession {
+    inner: Mutex<InnerSession>,
+    stop: Mutex<bool>,
+}
+
+struct InnerSession {
+    invite: Invite,
+    local: NodeId,
+    audio: AudioRuntime,
+    router: MeshRouter,
+    links: BTreeMap<i64, LinkState>,
+    next_link_id: i64,
+    local_sequence: u64,
+    control_sequence: u64,
+    muted: bool,
+    stopped: bool,
+}
+
+struct LinkState {
+    kind: LinkKind,
+    io: Box<dyn TransportLinkIo>,
+    local_hello: Hello,
+    peer_hello: Option<Hello>,
+    peer: Option<NodeId>,
+    authenticated: bool,
+    buffer: Vec<u8>,
+}
+
+#[uniffi::export]
+impl Session {
+    pub fn local_node_id(&self) -> String {
+        let inner = lock_inner(&self.shared);
+        hex_bytes(inner.local.as_bytes())
+    }
+
+    pub fn discovery_tag(&self, epoch_bucket: i64) -> Vec<u8> {
+        let inner = lock_inner(&self.shared);
+        let mut mac = match HmacSha256::new_from_slice(inner.invite.key.as_bytes()) {
+            Ok(mac) => mac,
+            Err(_) => return vec![0u8; 16],
+        };
+        mac.update(b"jv-discovery");
+        mac.update(&epoch_bucket.to_be_bytes());
+        let digest = mac.finalize().into_bytes();
+        digest[..16].to_vec()
+    }
+
+    pub fn attach_link(
+        &self,
+        kind: LinkKind,
+        remote_hint: Option<String>,
+        io: Box<dyn TransportLinkIo>,
+    ) -> i64 {
+        let _ = remote_hint;
+        let mut inner = lock_inner(&self.shared);
+        if inner.stopped {
+            return -1;
+        }
+        let local_hello = match Hello::new(inner.invite.group_id, inner.local) {
+            Ok(hello) => hello,
+            Err(_) => return -1,
+        };
+        let link_id = inner.next_link_id;
+        inner.next_link_id = inner.next_link_id.saturating_add(1);
+        let packet = encode_hello(&local_hello);
+        inner.links.insert(
+            link_id,
+            LinkState {
+                kind,
+                io,
+                local_hello,
+                peer_hello: None,
+                peer: None,
+                authenticated: false,
+                buffer: Vec::new(),
+            },
+        );
+        inner.send_packet(link_id, &packet);
+        link_id
+    }
+
+    pub fn receive(&self, link_id: i64, bytes: Vec<u8>) {
+        let mut inner = lock_inner(&self.shared);
+        inner.on_link_bytes(link_id, &bytes);
+    }
+
+    pub fn detach_link(&self, link_id: i64) {
+        let mut inner = lock_inner(&self.shared);
+        let removed = inner.links.remove(&link_id);
+        if removed.is_some() && !inner.stopped {
+            inner.broadcast_local_advertisement();
+        }
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        let mut inner = lock_inner(&self.shared);
+        inner.muted = muted;
+    }
+
+    pub fn update_audio_settings(&self, settings: AudioSettings) -> Result<(), FfiError> {
+        let settings = core_settings::AudioSettings::try_from(settings)?;
+        let mut inner = lock_inner(&self.shared);
+        inner.audio.update_settings(settings).map_err(audio_error)
+    }
+
+    pub fn stop(&self) {
+        {
+            let mut stop = match self.shared.stop.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            if *stop {
+                return;
+            }
+            *stop = true;
+        }
+        let handle = self.worker.lock().ok().and_then(|mut guard| guard.take());
+        if let Some(handle) = handle {
+            let _ = handle.join();
+        }
+        let mut inner = lock_inner(&self.shared);
+        inner.stopped = true;
+        inner.links.clear();
+        inner.audio.stop();
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+#[uniffi::export]
+pub fn open_session(config: SessionConfig) -> Result<Arc<Session>, FfiError> {
+    let invite = Invite::parse(config.invite_code.trim()).map_err(invite_error)?;
+    let preset = parse_preset(&config.preset)?;
+    let buffer_ms = config.buffer_ms.clamp(5, 100);
+    let settings = core_settings::AudioSettings {
+        preset,
+        device_buffer_ms: buffer_ms,
+        ..core_settings::AudioSettings::default()
+    };
+    settings.validate().map_err(audio_error)?;
+    let mut audio = AudioRuntime::new(settings).map_err(audio_error)?;
+    audio.start().map_err(audio_error)?;
+    let mut local_bytes = [0u8; 16];
+    getrandom::getrandom(&mut local_bytes).map_err(|_| FfiError::RandomFailure)?;
+    let local = NodeId::from_bytes(local_bytes);
+    let _ = config.display_name;
+    let shared = Arc::new(SharedSession {
+        inner: Mutex::new(InnerSession {
+            invite,
+            local,
+            audio,
+            router: MeshRouter::new(local, RouterConfig::default()),
+            links: BTreeMap::new(),
+            next_link_id: 1,
+            local_sequence: 0,
+            control_sequence: 1,
+            muted: false,
+            stopped: false,
+        }),
+        stop: Mutex::new(false),
+    });
+    let worker_shared = Arc::clone(&shared);
+    let handle = thread::Builder::new()
+        .name("jumpvoice-session".to_string())
+        .spawn(move || session_worker(worker_shared))
+        .map_err(|error| FfiError::Audio {
+            reason: format!("session worker failed: {error}"),
+        })?;
+    Ok(Arc::new(Session {
+        shared,
+        worker: Mutex::new(Some(handle)),
+    }))
+}
+
+fn session_worker(shared: Arc<SharedSession>) {
+    let mut last_advertisement = Instant::now();
+    loop {
+        {
+            let stop = shared.stop.lock().map(|guard| *guard).unwrap_or(true);
+            if stop {
+                break;
+            }
+        }
+        {
+            let mut inner = lock_inner(&shared);
+            inner.pump_audio();
+            if !inner.links.is_empty() && last_advertisement.elapsed() >= Duration::from_secs(2) {
+                inner.broadcast_local_advertisement();
+                last_advertisement = Instant::now();
+            }
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+impl InnerSession {
+    fn on_link_bytes(&mut self, link_id: i64, bytes: &[u8]) {
+        let mut packets = Vec::new();
+        let Some(link) = self.links.get_mut(&link_id) else {
+            return;
+        };
+        link.buffer.extend_from_slice(bytes);
+        if link.buffer.len() > MAX_LINK_BUFFER_BYTES {
+            link.buffer.clear();
+            return;
+        }
+        loop {
+            if link.buffer.len() < 4 {
+                break;
+            }
+            let mut len_bytes = [0u8; 4];
+            len_bytes.copy_from_slice(&link.buffer[..4]);
+            let len = u32::from_be_bytes(len_bytes) as usize;
+            if len == 0 || len > MAX_PACKET_BYTES {
+                link.buffer.clear();
+                break;
+            }
+            if link.buffer.len() < 4 + len {
+                break;
+            }
+            let packet = link.buffer[4..4 + len].to_vec();
+            link.buffer.drain(..4 + len);
+            packets.push(packet);
+        }
+        for packet in packets {
+            self.process_packet(link_id, &packet);
+        }
+    }
+
+    fn process_packet(&mut self, link_id: i64, packet: &[u8]) {
+        let Some(first) = packet.first().copied() else {
+            return;
+        };
+        match first {
+            PACKET_HELLO => self.handle_hello(link_id, &packet[1..]),
+            PACKET_AUTH => self.handle_auth(link_id, &packet[1..]),
+            PACKET_DATA => self.handle_data(link_id, &packet[1..]),
+            _ => {}
+        }
+    }
+
+    fn handle_hello(&mut self, link_id: i64, payload: &[u8]) {
+        let Some(hello) = decode_hello(payload) else {
+            return;
+        };
+        if hello.group_id != self.invite.group_id
+            || hello.version != jumpvoice_core::PROTOCOL_VERSION
+        {
+            return;
+        }
+        let Some(link) = self.links.get(&link_id) else {
+            return;
+        };
+        if let Some(existing) = link.peer {
+            if existing != hello.node_id {
+                return;
+            }
+        }
+        let Some(local_hello) = self.links.get(&link_id).map(|link| link.local_hello) else {
+            return;
+        };
+        let (initiator, responder) = ordered_hellos(local_hello, hello);
+        let tag = match auth_tag(&self.invite.key, &initiator, &responder) {
+            Ok(tag) => tag,
+            Err(_) => return,
+        };
+        if let Some(link) = self.links.get_mut(&link_id) {
+            link.peer = Some(hello.node_id);
+            link.peer_hello = Some(hello);
+        }
+        let mut packet = vec![PACKET_AUTH];
+        packet.extend_from_slice(&tag);
+        self.send_packet(link_id, &packet);
+    }
+
+    fn handle_auth(&mut self, link_id: i64, payload: &[u8]) {
+        if payload.len() != 32 {
+            return;
+        }
+        let Some(link) = self.links.get(&link_id) else {
+            return;
+        };
+        if link.authenticated {
+            return;
+        }
+        let local_hello = link.local_hello;
+        let Some(peer_hello) = link.peer_hello else {
+            return;
+        };
+        let Some(peer) = link.peer else {
+            return;
+        };
+        let mut tag = [0u8; 32];
+        tag.copy_from_slice(payload);
+        let (initiator, responder) = ordered_hellos(local_hello, peer_hello);
+        if verify_peer(&self.invite.key, &initiator, &responder, &tag).is_err() {
+            return;
+        }
+        if let Some(link) = self.links.get_mut(&link_id) {
+            link.authenticated = true;
+            link.peer = Some(peer);
+        }
+        self.broadcast_local_advertisement();
+    }
+
+    fn handle_data(&mut self, link_id: i64, sealed: &[u8]) {
+        let Some((peer, authenticated)) = self
+            .links
+            .get(&link_id)
+            .map(|link| (link.peer, link.authenticated))
+        else {
+            return;
+        };
+        let Some(peer) = peer else {
+            return;
+        };
+        if !authenticated {
+            return;
+        }
+        let Ok((header, plaintext)) = open_frame(&self.invite.key, sealed) else {
+            return;
+        };
+        if header.group_id != self.invite.group_id || header.source == self.local {
+            return;
+        }
+        match header.kind {
+            FrameKind::Control => {
+                if let Some(advertisement) = decode_advertisement(&plaintext) {
+                    if advertisement.origin == self.local {
+                        return;
+                    }
+                    let outcome = self.router.apply_advertisement(advertisement.clone());
+                    if matches!(outcome, ApplyOutcome::Installed { .. }) && header.ttl > 1 {
+                        self.flood_advertisement(&advertisement, Some(link_id), header.ttl - 1);
+                    }
+                }
+            }
+            FrameKind::Audio => {
+                if let ForwardDecision::Deliver {
+                    forward_ttl,
+                    next_hops,
+                } = self.router.on_receive(peer, &header)
+                {
+                    let _ = self
+                        .audio
+                        .push_remote(header.source, header.seq, plaintext.clone());
+                    if forward_ttl > 0 && !next_hops.is_empty() {
+                        let mut forwarded = header;
+                        forwarded.ttl = forward_ttl;
+                        if let Ok(bytes) = seal_frame(&self.invite.key, &forwarded, &plaintext) {
+                            for hop in next_hops {
+                                self.send_data_to_peer(hop, &bytes);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn pump_audio(&mut self) {
+        let frames = self.audio.drain_encoded();
+        if self.muted {
+            return;
+        }
+        for frame in frames {
+            let header = FrameHeader::new(
+                FrameKind::Audio,
+                self.invite.group_id,
+                self.local,
+                AUDIO_STREAM,
+                frame.seq,
+                DEFAULT_TTL,
+            );
+            let Ok(sealed) = seal_frame(&self.invite.key, &header, &frame.payload) else {
+                continue;
+            };
+            let hops = match self.router.originate(&header) {
+                Ok(hops) if !hops.is_empty() => hops,
+                _ => self.authenticated_peers(),
+            };
+            for hop in hops {
+                self.send_data_to_peer(hop, &sealed);
+            }
+        }
+    }
+
+    fn broadcast_local_advertisement(&mut self) {
+        self.local_sequence = self.local_sequence.saturating_add(1);
+        let mut links_by_peer: BTreeMap<NodeId, (Transport, u32, u16)> = BTreeMap::new();
+        for link in self.links.values().filter(|link| link.authenticated) {
+            let Some(peer) = link.peer else {
+                continue;
+            };
+            let (transport, rtt_ms, loss_permille) = transport_metrics(link.kind);
+            let entry = links_by_peer
+                .entry(peer)
+                .or_insert((transport, rtt_ms, loss_permille));
+            if transport_rank(transport) < transport_rank(entry.0) {
+                *entry = (transport, rtt_ms, loss_permille);
+            }
+        }
+        let links = links_by_peer
+            .into_iter()
+            .map(|(peer, (transport, rtt_ms, loss_permille))| {
+                LinkAdvertisement::new(peer, transport, rtt_ms, loss_permille)
+            })
+            .collect();
+        let advertisement = LinkStateAdvertisement::new(self.local, self.local_sequence, links);
+        self.router.apply_advertisement(advertisement.clone());
+        self.flood_advertisement(&advertisement, None, DEFAULT_TTL);
+    }
+
+    fn flood_advertisement(
+        &mut self,
+        advertisement: &LinkStateAdvertisement,
+        exclude_link: Option<i64>,
+        ttl: u8,
+    ) {
+        let payload = encode_advertisement(advertisement);
+        let header = FrameHeader::new(
+            FrameKind::Control,
+            self.invite.group_id,
+            self.local,
+            0,
+            self.control_sequence,
+            ttl,
+        );
+        self.control_sequence = self.control_sequence.saturating_add(1);
+        let Ok(sealed) = seal_frame(&self.invite.key, &header, &payload) else {
+            return;
+        };
+        let mut packet = vec![PACKET_DATA];
+        packet.extend_from_slice(&sealed);
+        let link_ids: Vec<i64> = self
+            .links
+            .iter()
+            .filter(|(id, link)| link.authenticated && Some(**id) != exclude_link)
+            .map(|(id, _)| *id)
+            .collect();
+        for link_id in link_ids {
+            self.send_packet(link_id, &packet);
+        }
+    }
+
+    fn send_data_to_peer(&mut self, peer: NodeId, sealed: &[u8]) {
+        let mut packet = vec![PACKET_DATA];
+        packet.extend_from_slice(sealed);
+        let link_ids: Vec<i64> = self
+            .links
+            .iter()
+            .filter(|(_, link)| link.authenticated && link.peer == Some(peer))
+            .map(|(id, _)| *id)
+            .collect();
+        for link_id in link_ids {
+            self.send_packet(link_id, &packet);
+        }
+    }
+
+    fn send_packet(&mut self, link_id: i64, packet: &[u8]) {
+        if packet.len() > MAX_PACKET_BYTES {
+            return;
+        }
+        let framed = encode_framed(packet);
+        let Some(link) = self.links.get(&link_id) else {
+            return;
+        };
+        let _ = link.io.write(framed);
+    }
+
+    fn authenticated_peers(&self) -> Vec<NodeId> {
+        let mut peers = BTreeSet::new();
+        for link in self.links.values().filter(|link| link.authenticated) {
+            if let Some(peer) = link.peer {
+                peers.insert(peer);
+            }
+        }
+        peers.into_iter().collect()
+    }
+}
+
+fn lock_inner(shared: &SharedSession) -> MutexGuard<'_, InnerSession> {
+    match shared.inner.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+fn ordered_hellos(local: Hello, peer: Hello) -> (Hello, Hello) {
+    if local.node_id <= peer.node_id {
+        (local, peer)
+    } else {
+        (peer, local)
+    }
+}
+
+fn parse_preset(value: &str) -> Result<core_settings::AudioPreset, FfiError> {
+    match value.trim().to_ascii_uppercase().as_str() {
+        "LATENCY" => Ok(core_settings::AudioPreset::Latency),
+        "BALANCED" => Ok(core_settings::AudioPreset::Balanced),
+        "QUALITY" => Ok(core_settings::AudioPreset::Quality),
+        other => Err(FfiError::Audio {
+            reason: format!("unknown audio preset: {other}"),
+        }),
+    }
+}
+
+fn audio_error(error: jumpvoice_core::audio::AudioError) -> FfiError {
+    FfiError::Audio {
+        reason: error.to_string(),
+    }
+}
+
+fn invite_error(error: InviteError) -> FfiError {
+    FfiError::InvalidInvite {
+        reason: error.to_string(),
+    }
+}
+
+fn encode_framed(payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + payload.len());
+    out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    out.extend_from_slice(payload);
+    out
+}
+
+fn encode_hello(hello: &Hello) -> Vec<u8> {
+    let mut out = Vec::with_capacity(HELLO_BYTES);
+    out.push(PACKET_HELLO);
+    out.push(hello.version);
+    out.extend_from_slice(hello.group_id.as_bytes());
+    out.extend_from_slice(hello.node_id.as_bytes());
+    out.extend_from_slice(&hello.nonce);
+    out
+}
+
+fn decode_hello(bytes: &[u8]) -> Option<Hello> {
+    if bytes.len() != HELLO_BYTES - 1 {
+        return None;
+    }
+    let version = bytes[0];
+    let group_id = GroupId::from_bytes(bytes[1..17].try_into().ok()?);
+    let node_id = NodeId::from_bytes(bytes[17..33].try_into().ok()?);
+    let mut nonce = [0u8; 32];
+    nonce.copy_from_slice(&bytes[33..65]);
+    Some(Hello {
+        version,
+        group_id,
+        node_id,
+        nonce,
+    })
+}
+
+fn encode_advertisement(advertisement: &LinkStateAdvertisement) -> Vec<u8> {
+    let mut out =
+        Vec::with_capacity(ADVERT_FIXED_BYTES + advertisement.links.len() * ADVERT_LINK_BYTES);
+    out.extend_from_slice(advertisement.origin.as_bytes());
+    out.extend_from_slice(&advertisement.sequence.to_be_bytes());
+    out.extend_from_slice(&(advertisement.links.len() as u16).to_be_bytes());
+    for link in &advertisement.links {
+        out.extend_from_slice(link.peer.as_bytes());
+        out.push(encode_transport(link.transport));
+        out.extend_from_slice(&link.rtt_ms.to_be_bytes());
+        out.extend_from_slice(&link.loss_permille.to_be_bytes());
+    }
+    out
+}
+
+fn decode_advertisement(bytes: &[u8]) -> Option<LinkStateAdvertisement> {
+    if bytes.len() < ADVERT_FIXED_BYTES {
+        return None;
+    }
+    let origin = NodeId::from_bytes(bytes[0..16].try_into().ok()?);
+    let sequence = u64::from_be_bytes(bytes[16..24].try_into().ok()?);
+    let count = u16::from_be_bytes(bytes[24..26].try_into().ok()?) as usize;
+    let expected = ADVERT_FIXED_BYTES.checked_add(count.checked_mul(ADVERT_LINK_BYTES)?)?;
+    if bytes.len() != expected {
+        return None;
+    }
+    let mut links = Vec::with_capacity(count);
+    for index in 0..count {
+        let offset = ADVERT_FIXED_BYTES + index * ADVERT_LINK_BYTES;
+        let peer = NodeId::from_bytes(bytes[offset..offset + 16].try_into().ok()?);
+        let transport = decode_transport(bytes[offset + 16])?;
+        let rtt_ms = u32::from_be_bytes(bytes[offset + 17..offset + 21].try_into().ok()?);
+        let loss_permille = u16::from_be_bytes(bytes[offset + 21..offset + 23].try_into().ok()?);
+        links.push(LinkAdvertisement::new(
+            peer,
+            transport,
+            rtt_ms,
+            loss_permille,
+        ));
+    }
+    Some(LinkStateAdvertisement::new(origin, sequence, links))
+}
+
+fn encode_transport(transport: Transport) -> u8 {
+    match transport {
+        Transport::WifiDirect => 0,
+        Transport::Bluetooth => 1,
+        Transport::Internet => 2,
+    }
+}
+
+fn decode_transport(value: u8) -> Option<Transport> {
+    match value {
+        0 => Some(Transport::WifiDirect),
+        1 => Some(Transport::Bluetooth),
+        2 => Some(Transport::Internet),
+        _ => None,
+    }
+}
+
+fn transport_metrics(kind: LinkKind) -> (Transport, u32, u16) {
+    match kind {
+        LinkKind::WifiDirect => (Transport::WifiDirect, 15, 0),
+        LinkKind::BleL2cap => (Transport::Bluetooth, 45, 0),
+    }
+}
+
+fn transport_rank(transport: Transport) -> u8 {
+    match transport {
+        Transport::WifiDirect => 0,
+        Transport::Bluetooth => 1,
+        Transport::Internet => 2,
+    }
+}
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
