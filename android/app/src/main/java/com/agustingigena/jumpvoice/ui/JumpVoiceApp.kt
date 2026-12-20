@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import kotlin.math.roundToInt
 fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showSettings) { showSettings = false }
 
     when {
         state.loading -> LoadingScreen()
