@@ -1,12 +1,15 @@
 package com.agustingigena.jumpvoice.session
 
+import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
+import android.os.Build
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
 import com.agustingigena.jumpvoice.AppContainer
 import com.agustingigena.jumpvoice.JumpVoiceApplication
 import com.agustingigena.jumpvoice.MainActivity
@@ -22,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -109,6 +113,25 @@ private class InstContainer(app: Application) : AppContainer(app) {
 
 @RunWith(AndroidJUnit4::class)
 class SessionServiceInstrumentedTest {
+    @get:Rule
+    val permissionRule: GrantPermissionRule = GrantPermissionRule.grant(
+        *buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 31) {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+                add(Manifest.permission.BLUETOOTH_ADVERTISE)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            if (Build.VERSION.SDK_INT <= 32) {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }.toTypedArray(),
+    )
+
     private val app: JumpVoiceApplication
         get() = ApplicationProvider.getApplicationContext()
 
@@ -149,7 +172,9 @@ class SessionServiceInstrumentedTest {
             runBlocking { assertEquals(Armed, container.sessionController.armHandsFree()) }
             waitUntil(5_000) { container.sessionController.status.value.phase == SessionPhase.ARMED && SessionService.running }
             val notifications = app.getSystemService(NotificationManager::class.java)
-            assertTrue(notifications.activeNotifications.any { it.id == SessionNotifications.ID_FOREGROUND })
+            waitUntil(5_000) {
+                notifications.activeNotifications.any { it.id == SessionNotifications.ID_FOREGROUND }
+            }
 
             runBlocking { container.sessionController.onTriggerConnected("AA:BB:CC:DD:EE:01") }
             waitUntil(5_000) { container.sessionController.status.value.phase == SessionPhase.ACTIVE }
@@ -187,7 +212,9 @@ class SessionServiceInstrumentedTest {
         assertEquals(SessionPhase.DISARMED, container.sessionController.status.value.phase)
         assertFalse(SessionService.running)
         val notifications = app.getSystemService(NotificationManager::class.java)
-        assertTrue(notifications.activeNotifications.any { it.id == SessionNotifications.ID_CONFIRMATION })
+        waitUntil(5_000) {
+            notifications.activeNotifications.any { it.id == SessionNotifications.ID_CONFIRMATION }
+        }
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -195,6 +222,7 @@ class SessionServiceInstrumentedTest {
             assertEquals(ConfirmResult.STARTED, runBlocking { container.sessionController.confirmTrigger("AA:BB:CC:DD:EE:02") })
             waitUntil(5_000) { container.sessionController.status.value.phase == SessionPhase.ACTIVE && SessionService.running }
             assertEquals(1, container.audio.acquired)
+            assertTrue(container.core.stopped.not())
         } finally {
             runBlocking { container.sessionController.stopSession() }
             scenario.close()
