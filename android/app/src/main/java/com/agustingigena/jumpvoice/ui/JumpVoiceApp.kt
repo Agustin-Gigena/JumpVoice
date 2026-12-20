@@ -100,6 +100,7 @@ fun JumpVoiceApp(
     ) {
         permissionsVisible = false
         viewModel.refreshPermissions()
+        viewModel.refreshBondedDevices()
     }
     val requestPermissions: (List<String>) -> Unit = { permissions ->
         permissionsVisible = true

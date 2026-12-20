@@ -2,6 +2,9 @@
 
 package com.agustingigena.jumpvoice.ui
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -27,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.agustingigena.jumpvoice.R
@@ -42,7 +47,10 @@ fun TriggersScreen(
     onBack: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
 ) {
+    val context = LocalContext.current
+    val bluetoothState = state.permissions.firstOrNull { it.capability == Capability.BLUETOOTH_TRIGGERS }
     LaunchedEffect(Unit) { viewModel.refreshBondedDevices() }
+    LaunchedEffect(bluetoothState?.enabled) { viewModel.refreshBondedDevices() }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -66,15 +74,30 @@ fun TriggersScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (state.bondedDevices.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.triggers_permission_needed),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                val bluetooth = state.permissions.firstOrNull { it.capability == Capability.BLUETOOTH_TRIGGERS }
-                if (bluetooth != null && !bluetooth.enabled) {
-                    TextButton(onClick = { onRequestPermissions(bluetooth.missing) }) {
+                if (bluetoothState != null && !bluetoothState.enabled) {
+                    Text(
+                        text = stringResource(R.string.triggers_permission_needed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = { onRequestPermissions(bluetoothState.missing) }) {
                         Text(stringResource(R.string.grant_permission))
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.triggers_no_paired_devices),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                        }) {
+                            Text(stringResource(R.string.triggers_open_bluetooth_settings))
+                        }
+                        OutlinedButton(onClick = { viewModel.refreshBondedDevices() }) {
+                            Text(stringResource(R.string.triggers_refresh))
+                        }
                     }
                 }
             }
