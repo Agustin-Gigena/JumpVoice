@@ -334,6 +334,7 @@ Restricciones de la plataforma Android:
 - Nunca aparece un anuncio durante onboarding, permisos o una sesión activa. La compra premium elimina todos los anuncios y se restaura correctamente en una build instalada desde Play.
 - Ningún código Rust propio usa `unsafe` ni constructos prohibidos de gestión de memoria; la CI está en verde.
 - Las sesiones muestran explícitamente el estado de ruta/transporte, manejan pérdida de enlace y fallo de NAT sin fallar, y sobreviven a un soak de 30 minutos.
+- El build `./gradlew :app:assembleDebug` produce `android/app/build/outputs/apk/debug/app-debug.apk`; el APK se instala y arranca en un emulador o dispositivo Android 10+.
 
 ## 13. Riesgos y mitigaciones
 

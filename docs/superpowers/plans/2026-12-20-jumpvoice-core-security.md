@@ -27,11 +27,11 @@
 El spec es demasiado grande para un solo plan de implementación. Cada plan siguiente produce software testeable de forma independiente; este documento es el Plan 1.
 
 1. **Base de seguridad del núcleo** (este plan): workspace/CI, IDs de grupo, invitaciones, handshake/claves de enlace, frames AEAD, protección anti‑replay.
-2. **Routing mesh y simulación**: topología link‑state, árboles de caminos mínimos, reenvío, caché de duplicados, tests con red virtual.
-3. **Internet P2P**: spike de `str0m`, sockets UDP, STUN público `srflx`, señalización manual SDP/ICE, canal no fiable para audio y canal fiable para control.
+2. **Shell Android, bindings UniFFI y pipeline de APK**: proyecto Gradle/Compose, integración del núcleo Rust, onboarding, grupos/invitaciones, ajustes, permisos, persistencia y APK debug instalable.
+3. **Routing mesh y simulación**: topología link‑state, árboles de caminos mínimos, reenvío, caché de duplicados, tests con red virtual.
 4. **Motor de audio**: E/S con `cpal`, cadenas DSP, `nnnoiseless`, Opus, búferes de jitter, mezcla, presets y búfer de dispositivo configurable.
-5. **Shell Android y bindings**: bindings UniFFI, UI Compose, permisos, persistencia/Keystore, servicio en primer plano/autoarranque, disparadores Bluetooth y enrutado SCO.
-6. **Transportes locales Android**: adaptadores Wi‑Fi Direct y BLE L2CAP; pruebas en emulador y laboratorio físico self‑hosted.
+5. **Internet P2P**: spike de `str0m`, sockets UDP, STUN público `srflx`, señalización manual SDP/ICE, canal no fiable para audio y canal fiable para control.
+6. **Sesión Android, autoarranque y transportes locales**: servicio en primer plano y autoarranque, disparadores Bluetooth y enrutado SCO, Wi‑Fi Direct, BLE L2CAP; CI de emulador y laboratorio físico self‑hosted.
 7. **Monetización, licencia, documentación y release**: anuncios mínimos, Google Play Billing, donaciones, licencia source‑available, README visual en inglés, docs en español, CI/laboratorio y gates de Play.
 
 ## Estructura de archivos
@@ -1099,4 +1099,4 @@ Esperado: el chequeo de formato termina con código 0; Clippy termina con códig
 
 ## Cobertura del plan
 
-Este plan implementa las reglas de seguridad de Rust, el formato de invitación de grupo, el handshake/autenticación, la derivación de clave de enlace, los frames AEAD del mesh y la protección anti‑replay. Routing/reenvío y simulación son el Plan 2; internet P2P con str0m es el Plan 3; audio es el Plan 4; shell Android y transportes locales son los Planes 5–6; anuncios, Play Billing, licencia, README y gates de release son el Plan 7. Ningún requisito del spec queda afuera: cada uno está asignado a un plan.
+Este plan implementa las reglas de seguridad de Rust, el formato de invitación de grupo, el handshake/autenticación, la derivación de clave de enlace, los frames AEAD del mesh y la protección anti‑replay. El shell Android, los bindings UniFFI y el pipeline de APK son el Plan 2; routing/reenvío y simulación son el Plan 3; audio es el Plan 4; internet P2P con str0m es el Plan 5; sesión Android, autoarranque y transportes locales son el Plan 6; anuncios, Play Billing, licencia, README y gates de release son el Plan 7. Ningún requisito del spec queda afuera: cada uno está asignado a un plan.
