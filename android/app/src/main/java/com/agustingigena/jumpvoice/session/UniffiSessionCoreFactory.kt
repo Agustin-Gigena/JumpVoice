@@ -62,6 +62,11 @@ private class UniffiSessionCore(
     override fun detachLink(linkId: Long) = session.detachLink(linkId)
 
     override fun setMuted(muted: Boolean) = session.setMuted(muted)
+    override fun startInternetOffer(): String = session.startInternetOffer()
+    override fun acceptInternetOffer(offerCode: String): String = session.acceptInternetOffer(offerCode)
+    override fun acceptInternetAnswer(answerCode: String) =
+        session.acceptInternetAnswer(answerCode)
+    override fun internetState(): String = session.internetState()
 
     override fun updateAudioSettings(settings: AudioSettings) {
         session.updateAudioSettings(

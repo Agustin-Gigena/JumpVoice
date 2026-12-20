@@ -16,6 +16,7 @@ import com.agustingigena.jumpvoice.session.BluetoothTrigger
 import com.agustingigena.jumpvoice.session.Capability
 import com.agustingigena.jumpvoice.session.CapabilityState
 import com.agustingigena.jumpvoice.session.ConfirmResult
+import com.agustingigena.jumpvoice.session.SessionPhase
 import com.agustingigena.jumpvoice.session.SessionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,10 @@ data class AppState(
     val audioCaptureEnabled: Boolean = false,
     val handsFreeArmed: Boolean = false,
     val tapConfirmationAddress: String? = null,
+    val internetOfferCode: String? = null,
+    val internetAnswerCode: String? = null,
+    val internetState: String = "none",
+    val internetBusy: Boolean = false,
 )
 
 class JumpVoiceViewModel(application: Application) : AndroidViewModel(application) {
@@ -72,7 +77,21 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
         viewModelScope.launch {
-            container.sessionController.status.collect { status -> _state.update { it.copy(session = status) } }
+            container.sessionController.status.collect { status ->
+                _state.update {
+                    if (status.phase == SessionPhase.ACTIVE) {
+                        it.copy(session = status)
+                    } else {
+                        it.copy(
+                            session = status,
+                            internetOfferCode = null,
+                            internetAnswerCode = null,
+                            internetState = "none",
+                            internetBusy = false,
+                        )
+                    }
+                }
+            }
         }
         viewModelScope.launch {
             container.triggerRepository.triggers.collect { triggers -> _state.update { it.copy(triggers = triggers) } }
@@ -193,6 +212,88 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun toggleMute() {
         viewModelScope.launch { container.sessionController.toggleMute() }
+    }
+
+    fun refreshInternetState() {
+        viewModelScope.launch {
+            val state = runCatching { container.sessionController.internetState() }.getOrDefault("none")
+            _state.update { it.copy(internetState = state) }
+        }
+    }
+
+    fun startInternetOffer() {
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    internetBusy = true,
+                    internetOfferCode = null,
+                    internetAnswerCode = null,
+                    error = null,
+                )
+            }
+            try {
+                val code = container.sessionController.startInternetOffer()
+                _state.update { it.copy(internetBusy = false, internetOfferCode = code) }
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(
+                        internetBusy = false,
+                        error = getApplication<Application>().getString(R.string.error_internet),
+                    )
+                }
+            }
+        }
+    }
+
+    fun acceptInternetOffer(offerCode: String) {
+        val trimmed = offerCode.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    internetBusy = true,
+                    internetOfferCode = null,
+                    internetAnswerCode = null,
+                    error = null,
+                )
+            }
+            try {
+                val code = container.sessionController.acceptInternetOffer(trimmed)
+                _state.update { it.copy(internetBusy = false, internetAnswerCode = code) }
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(
+                        internetBusy = false,
+                        error = getApplication<Application>().getString(R.string.error_internet),
+                    )
+                }
+            }
+        }
+    }
+
+    fun acceptInternetAnswer(answerCode: String) {
+        val trimmed = answerCode.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(internetBusy = true, error = null) }
+            try {
+                container.sessionController.acceptInternetAnswer(trimmed)
+                _state.update { it.copy(internetBusy = false) }
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(
+                        internetBusy = false,
+                        error = getApplication<Application>().getString(R.string.error_internet),
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearInternetCodes() {
+        _state.update {
+            it.copy(internetOfferCode = null, internetAnswerCode = null, error = null)
+        }
     }
 
     fun acceptPendingConfirmation() {

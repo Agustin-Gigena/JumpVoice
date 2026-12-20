@@ -71,7 +71,10 @@ fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
     var route by rememberSaveable { mutableStateOf("home") }
     BackHandler(enabled = route != "home") {
-        route = if (route == "advanced") "settings" else "home"
+        route = when (route) {
+            "advanced", "triggers", "internet" -> "settings"
+            else -> "home"
+        }
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -95,6 +98,7 @@ fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
             onBack = { route = "home" },
             onOpenAdvanced = { route = "advanced" },
             onOpenTriggers = { route = "triggers" },
+            onOpenInternet = { route = "internet" },
             onRequestPermissions = requestPermissions,
         )
         route == "advanced" -> AdvancedSettingsScreen(
@@ -107,6 +111,11 @@ fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
             viewModel = viewModel,
             onBack = { route = "settings" },
             onRequestPermissions = requestPermissions,
+        )
+        route == "internet" -> InternetScreen(
+            state = state,
+            viewModel = viewModel,
+            onBack = { route = "settings" },
         )
         else -> HomeScreen(
             state,
@@ -288,7 +297,7 @@ private fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
-                        InviteQrCode(
+                        QrCodeImage(
                             code = inviteCode,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
@@ -387,7 +396,7 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun InviteQrCode(
+internal fun QrCodeImage(
     code: String,
     modifier: Modifier = Modifier,
 ) {

@@ -18,6 +18,10 @@ interface SessionCore {
     fun detachLink(linkId: Long)
     fun setMuted(muted: Boolean)
     fun updateAudioSettings(settings: AudioSettings) = Unit
+    fun startInternetOffer(): String = error("Internet links are not supported")
+    fun acceptInternetOffer(offerCode: String): String = error("Internet links are not supported")
+    fun acceptInternetAnswer(answerCode: String) = Unit
+    fun internetState(): String = "none"
     fun stop()
 }
 

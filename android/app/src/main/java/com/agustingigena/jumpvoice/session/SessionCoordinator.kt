@@ -95,6 +95,28 @@ class SessionCoordinator(
         if (triggerRepository.getHandsFreeArmed()) notifications.postBootReminder()
     }
 
+    override suspend fun startInternetOffer(): String = withContext(ioDispatcher) {
+        val core = mutex.withLock { activeCore } ?: error("no active session")
+        core.startInternetOffer()
+    }
+
+    override suspend fun acceptInternetOffer(offerCode: String): String = withContext(ioDispatcher) {
+        val core = mutex.withLock { activeCore } ?: error("no active session")
+        core.acceptInternetOffer(offerCode)
+    }
+
+    override suspend fun acceptInternetAnswer(answerCode: String) {
+        withContext(ioDispatcher) {
+            val core = mutex.withLock { activeCore } ?: error("no active session")
+            core.acceptInternetAnswer(answerCode)
+        }
+    }
+
+    override suspend fun internetState(): String = withContext(ioDispatcher) {
+        val core = mutex.withLock { activeCore } ?: return@withContext "none"
+        core.internetState()
+    }
+
     private suspend fun applyLocked(event: SessionEvent) {
         val effects = machine.onEvent(event)
         publish()

@@ -57,6 +57,7 @@ internal fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAdvanced: () -> Unit,
     onOpenTriggers: () -> Unit,
+    onOpenInternet: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
 ) {
     Scaffold(
@@ -154,6 +155,19 @@ internal fun SettingsScreen(
             ) {
                 Text(stringResource(R.string.settings_triggers))
             }
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(
+                onClick = onOpenInternet,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.internet_p2p_title))
+            }
+            Text(
+                text = stringResource(R.string.internet_p2p_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
             Spacer(Modifier.height(16.dp))
             PermissionsPanel(state.permissions, onRequestPermissions)
             Spacer(Modifier.height(24.dp))
