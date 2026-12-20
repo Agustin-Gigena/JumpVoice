@@ -161,7 +161,8 @@ class SessionCoordinator(
             }
             joinTarget = current
         }
-        if (!audioRoute.acquireBluetoothSco()) {
+        val scoReady = audioRoute.acquireBluetoothSco()
+        if (!scoReady && triggerAddress != null) {
             notifications.postSessionStopped(SessionEndReason.START_FAILED)
             failStartLocked(triggerAddress)
             return

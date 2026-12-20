@@ -344,6 +344,19 @@ class SessionCoordinatorTest {
     }
 
     @Test
+    fun manualSessionStartsWithoutBluetoothScoWhenGroupExists() = runTest {
+        val f = Fixture(this)
+        f.audio.acquireResult = false
+
+        assertTrue(f.coordinator.startManualSession())
+
+        assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
+        assertEquals(1, f.cores.opened.size)
+        assertTrue(f.notifications.events.none { it.startsWith("stopped:") })
+        assertEquals(0, f.audio.released)
+    }
+
+    @Test
     fun scoooFailureDuringStartMutesAndLeavesHandsFreeArmed() = runTest {
         val f = Fixture(this)
         f.audio.acquireResult = false
