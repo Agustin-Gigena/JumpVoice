@@ -13,6 +13,9 @@ on:
   schedule:
     - cron: '0 3 * * *'
 
+permissions:
+  contents: read
+
 jobs:
   device-lab:
     if: github.repository == 'Agustin-Gigena/JumpVoice' && github.ref == 'refs/heads/main'

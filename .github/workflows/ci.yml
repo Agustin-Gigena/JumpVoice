@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   rust:
     runs-on: ubuntu-latest
@@ -22,6 +25,23 @@ jobs:
         run: |
           if grep -RInE '\bunsafe\b|Box::leak|mem::forget|transmute|ptr::(read|write)|ManuallyDrop::drop|from_raw_parts' core/src core/tests bindings/src bindings/tests; then
             echo "Forbidden API found in project code"
+            exit 1
+          fi
+
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject committed signing material
+        run: |
+          if git ls-files | grep -E '(\.jks|\.keystore|keystore\.properties)$'; then
+            echo "Signing material must not be committed"
+            exit 1
+          fi
+      - name: Reject local agent scaffolding
+        run: |
+          if git ls-files | grep -E '^(\.agents/|skills-lock\.json$|\.scratch/|\.superpowers/)'; then
+            echo "Local agent files must not be committed"
             exit 1
           fi
 
@@ -49,4 +69,8 @@ jobs:
         run: bash scripts/build-android.sh
       - name: Android unit tests and lint
         working-directory: android
-        run: gradle :app:testDebugUnitTest :app:lintDebug
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jumpvoice-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
