@@ -16,7 +16,7 @@ connect directly over Wi-Fi Direct, Bluetooth LE L2CAP or peer-to-peer internet
 links, forwarding encrypted group voice across multiple hops. A portable Rust
 core is shared with a future iOS app.
 
-<img src="docs/assets/user-guide/02-home-group-qr.png?v=4" alt="JumpVoice home screen" width="160">
+<img src="docs/assets/user-guide/02-home-group-qr.png?v=5" alt="JumpVoice home screen" width="160">
 
 ## Download
 
