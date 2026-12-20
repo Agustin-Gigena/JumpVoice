@@ -7,7 +7,11 @@ import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.core.generateInvite
 import com.agustingigena.jumpvoice.core.parseInvite
 import com.agustingigena.jumpvoice.data.AudioPreset
+import com.agustingigena.jumpvoice.data.AudioSettings
+import com.agustingigena.jumpvoice.data.ChainSettings
+import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
 import com.agustingigena.jumpvoice.data.SettingsStore
+import com.agustingigena.jumpvoice.data.TransportPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +30,8 @@ data class AppState(
     val inviteCode: String? = null,
     val error: String? = null,
     val notice: String? = null,
+    val audioSettings: AudioSettings = AudioSettings(),
+    val transportPreference: TransportPreference = TransportPreference.WIFI_DIRECT,
 )
 
 class JumpVoiceViewModel(application: Application) : AndroidViewModel(application) {
@@ -45,6 +51,8 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                         bufferMs = stored.bufferMs,
                         groupId = stored.groupId,
                         inviteCode = stored.inviteCode,
+                        audioSettings = stored.audioSettings,
+                        transportPreference = stored.transportPreference,
                     )
                 }
             }
@@ -72,6 +80,39 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             store.setBufferMs(bufferMs)
             _state.update { it.copy(bufferMs = bufferMs) }
+        }
+    }
+
+    fun setTransportPreference(preference: TransportPreference) {
+        viewModelScope.launch {
+            store.setTransportPreference(preference)
+            _state.update { it.copy(transportPreference = preference) }
+        }
+    }
+
+    fun setExtraLatencyMs(extraLatencyMs: Int) {
+        updateAudioSettings {
+            it.copy(extraLatencyMs = extraLatencyMs.coerceIn(0, MAX_EXTRA_LATENCY_MS))
+        }
+    }
+
+    fun setMicChain(chain: ChainSettings) {
+        updateAudioSettings { it.copy(micChain = chain) }
+    }
+
+    fun setPlaybackChain(chain: ChainSettings) {
+        updateAudioSettings { it.copy(playbackChain = chain) }
+    }
+
+    fun resetAudioSettings() {
+        updateAudioSettings { AudioSettings() }
+    }
+
+    private fun updateAudioSettings(transform: (AudioSettings) -> AudioSettings) {
+        viewModelScope.launch {
+            val updated = transform(_state.value.audioSettings)
+            store.setAudioSettings(updated)
+            _state.update { it.copy(audioSettings = updated) }
         }
     }
 

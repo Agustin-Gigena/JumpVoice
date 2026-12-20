@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +37,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -64,19 +64,30 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import kotlin.math.roundToInt
 
 @Composable
 fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showSettings) { showSettings = false }
+    var route by rememberSaveable { mutableStateOf("home") }
+    BackHandler(enabled = route != "home") {
+        route = if (route == "advanced") "settings" else "home"
+    }
 
     when {
         state.loading -> LoadingScreen()
         !state.onboarded -> OnboardingScreen(state, viewModel)
-        showSettings -> SettingsScreen(state, viewModel, onBack = { showSettings = false })
-        else -> HomeScreen(state, viewModel, onOpenSettings = { showSettings = true })
+        route == "settings" -> SettingsScreen(
+            state = state,
+            viewModel = viewModel,
+            onBack = { route = "home" },
+            onOpenAdvanced = { route = "advanced" },
+        )
+        route == "advanced" -> AdvancedSettingsScreen(
+            state = state,
+            viewModel = viewModel,
+            onBack = { route = "settings" },
+        )
+        else -> HomeScreen(state, viewModel, onOpenSettings = { route = "settings" })
     }
 }
 
@@ -96,6 +107,7 @@ private fun OnboardingScreen(state: AppState, viewModel: JumpVoiceViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
     ) {
@@ -161,7 +173,8 @@ private fun HomeScreen(
                 .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 .setPrompt(scanPrompt)
                 .setBeepEnabled(false)
-                .setOrientationLocked(true),
+                .setOrientationLocked(true)
+                .setCaptureActivity(PortraitCaptureActivity::class.java),
         )
     }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -335,82 +348,6 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun SettingsScreen(
-    state: AppState,
-    viewModel: JumpVoiceViewModel,
-    onBack: () -> Unit,
-) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text(stringResource(R.string.back))
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.display_name_section),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = state.displayName,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Spacer(Modifier.height(24.dp))
-
-            Text(
-                text = stringResource(R.string.audio_preset_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(8.dp))
-            AudioPreset.entries.forEach { option ->
-                PresetOption(
-                    preset = option,
-                    selected = state.preset == option,
-                    onClick = { viewModel.setPreset(option) },
-                )
-            }
-            Spacer(Modifier.height(24.dp))
-
-            Text(
-                text = stringResource(R.string.buffer_label),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            var bufferMs by remember(state.bufferMs) { mutableStateOf(state.bufferMs.toFloat()) }
-            Text(
-                text = stringResource(R.string.buffer_value, bufferMs.roundToInt()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-                value = bufferMs,
-                onValueChange = { bufferMs = it },
-                onValueChangeFinished = { viewModel.setBufferMs(bufferMs.roundToInt()) },
-                valueRange = 5f..100f,
-            )
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = stringResource(R.string.security_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
 private fun InviteQrCode(
     code: String,
     modifier: Modifier = Modifier,
@@ -446,7 +383,7 @@ private fun InviteQrCode(
 }
 
 @Composable
-private fun PresetOption(
+internal fun PresetOption(
     preset: AudioPreset,
     selected: Boolean,
     onClick: () -> Unit,
@@ -474,7 +411,7 @@ private fun PresetOption(
 }
 
 @Composable
-private fun presetTitle(preset: AudioPreset): String {
+internal fun presetTitle(preset: AudioPreset): String {
     return stringResource(
         when (preset) {
             AudioPreset.LATENCY -> R.string.preset_latency
@@ -485,7 +422,7 @@ private fun presetTitle(preset: AudioPreset): String {
 }
 
 @Composable
-private fun presetDescription(preset: AudioPreset): String {
+internal fun presetDescription(preset: AudioPreset): String {
     return stringResource(
         when (preset) {
             AudioPreset.LATENCY -> R.string.preset_latency_desc

@@ -2,9 +2,11 @@ package com.agustingigena.jumpvoice.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -22,6 +24,8 @@ data class StoredSettings(
     val bufferMs: Int,
     val groupId: String?,
     val inviteCode: String?,
+    val audioSettings: AudioSettings,
+    val transportPreference: TransportPreference,
 )
 
 class SettingsStore(
@@ -37,6 +41,14 @@ class SettingsStore(
             bufferMs = preferences[Keys.BUFFER_MS] ?: DEFAULT_BUFFER_MS,
             groupId = if (inviteCode != null) preferences[Keys.GROUP_ID] else null,
             inviteCode = inviteCode,
+            audioSettings = AudioSettings(
+                extraLatencyMs = preferences[Keys.EXTRA_LATENCY_MS] ?: 0,
+                micChain = preferences.readChain(CHAIN_MIC),
+                playbackChain = preferences.readChain(CHAIN_PLAYBACK),
+            ),
+            transportPreference = TransportPreference.fromStorage(
+                preferences[Keys.TRANSPORT_PREFERENCE],
+            ),
         )
     }
 
@@ -56,7 +68,21 @@ class SettingsStore(
     }
 
     suspend fun setBufferMs(bufferMs: Int) {
-        context.jumpVoiceDataStore.edit { it[Keys.BUFFER_MS] = bufferMs }
+        val clamped = bufferMs.coerceIn(MIN_DEVICE_BUFFER_MS, MAX_DEVICE_BUFFER_MS)
+        context.jumpVoiceDataStore.edit { it[Keys.BUFFER_MS] = clamped }
+    }
+
+    suspend fun setAudioSettings(settings: AudioSettings) {
+        context.jumpVoiceDataStore.edit { preferences ->
+            preferences[Keys.EXTRA_LATENCY_MS] =
+                settings.extraLatencyMs.coerceIn(0, MAX_EXTRA_LATENCY_MS)
+            preferences.writeChain(CHAIN_MIC, settings.micChain)
+            preferences.writeChain(CHAIN_PLAYBACK, settings.playbackChain)
+        }
+    }
+
+    suspend fun setTransportPreference(preference: TransportPreference) {
+        context.jumpVoiceDataStore.edit { it[Keys.TRANSPORT_PREFERENCE] = preference.name }
     }
 
     suspend fun saveGroup(inviteCode: String, groupId: String) {
@@ -74,6 +100,82 @@ class SettingsStore(
         }
     }
 
+    private fun Preferences.readChain(prefix: String): ChainSettings {
+        val bandCount = (this[intPreferencesKey("${prefix}_eq_band_count")] ?: 3)
+            .coerceIn(1, MAX_EQ_BANDS)
+        val bands = (0 until bandCount).map { index ->
+            EqBand(
+                frequencyHz = this[floatPreferencesKey("${prefix}_eq_${index}_frequency_hz")]
+                    ?: 1_000f,
+                q = this[floatPreferencesKey("${prefix}_eq_${index}_q")] ?: 1f,
+                gainDb = this[floatPreferencesKey("${prefix}_eq_${index}_gain_db")] ?: 0f,
+            )
+        }
+        return ChainSettings(
+            gainDb = this[floatPreferencesKey("${prefix}_gain_db")] ?: 0f,
+            noiseSuppressionEnabled = this[
+                booleanPreferencesKey("${prefix}_noise_suppression")
+            ] ?: false,
+            gateEnabled = this[booleanPreferencesKey("${prefix}_gate_enabled")] ?: false,
+            gateThresholdDb = this[floatPreferencesKey("${prefix}_gate_threshold_db")]
+                ?: -45f,
+            gateAttackMs = this[floatPreferencesKey("${prefix}_gate_attack_ms")] ?: 2f,
+            gateReleaseMs = this[floatPreferencesKey("${prefix}_gate_release_ms")] ?: 100f,
+            eqEnabled = this[booleanPreferencesKey("${prefix}_eq_enabled")] ?: true,
+            eqBands = bands,
+            compressorEnabled = this[booleanPreferencesKey("${prefix}_compressor_enabled")]
+                ?: false,
+            compressorThresholdDb = this[
+                floatPreferencesKey("${prefix}_compressor_threshold_db")
+            ] ?: -18f,
+            compressorRatio = this[floatPreferencesKey("${prefix}_compressor_ratio")] ?: 3f,
+            compressorAttackMs = this[floatPreferencesKey("${prefix}_compressor_attack_ms")]
+                ?: 10f,
+            compressorReleaseMs = this[floatPreferencesKey("${prefix}_compressor_release_ms")]
+                ?: 120f,
+            compressorMakeupDb = this[floatPreferencesKey("${prefix}_compressor_makeup_db")]
+                ?: 0f,
+            limiterEnabled = this[booleanPreferencesKey("${prefix}_limiter_enabled")] ?: true,
+            limiterCeilingDb = this[floatPreferencesKey("${prefix}_limiter_ceiling_db")]
+                ?: -1f,
+            limiterReleaseMs = this[floatPreferencesKey("${prefix}_limiter_release_ms")]
+                ?: 50f,
+        )
+    }
+
+    private fun MutablePreferences.writeChain(prefix: String, chain: ChainSettings) {
+        this[floatPreferencesKey("${prefix}_gain_db")] = chain.gainDb
+        this[booleanPreferencesKey("${prefix}_noise_suppression")] =
+            chain.noiseSuppressionEnabled
+        this[booleanPreferencesKey("${prefix}_gate_enabled")] = chain.gateEnabled
+        this[floatPreferencesKey("${prefix}_gate_threshold_db")] = chain.gateThresholdDb
+        this[floatPreferencesKey("${prefix}_gate_attack_ms")] = chain.gateAttackMs
+        this[floatPreferencesKey("${prefix}_gate_release_ms")] = chain.gateReleaseMs
+        this[booleanPreferencesKey("${prefix}_eq_enabled")] = chain.eqEnabled
+        val bands = chain.eqBands.take(MAX_EQ_BANDS)
+        this[intPreferencesKey("${prefix}_eq_band_count")] = bands.size
+        bands.forEachIndexed { index, band ->
+            this[floatPreferencesKey("${prefix}_eq_${index}_frequency_hz")] =
+                band.frequencyHz
+            this[floatPreferencesKey("${prefix}_eq_${index}_q")] = band.q
+            this[floatPreferencesKey("${prefix}_eq_${index}_gain_db")] = band.gainDb
+        }
+        this[booleanPreferencesKey("${prefix}_compressor_enabled")] =
+            chain.compressorEnabled
+        this[floatPreferencesKey("${prefix}_compressor_threshold_db")] =
+            chain.compressorThresholdDb
+        this[floatPreferencesKey("${prefix}_compressor_ratio")] = chain.compressorRatio
+        this[floatPreferencesKey("${prefix}_compressor_attack_ms")] =
+            chain.compressorAttackMs
+        this[floatPreferencesKey("${prefix}_compressor_release_ms")] =
+            chain.compressorReleaseMs
+        this[floatPreferencesKey("${prefix}_compressor_makeup_db")] =
+            chain.compressorMakeupDb
+        this[booleanPreferencesKey("${prefix}_limiter_enabled")] = chain.limiterEnabled
+        this[floatPreferencesKey("${prefix}_limiter_ceiling_db")] = chain.limiterCeilingDb
+        this[floatPreferencesKey("${prefix}_limiter_release_ms")] = chain.limiterReleaseMs
+    }
+
     private object Keys {
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val DISPLAY_NAME = stringPreferencesKey("display_name")
@@ -81,9 +183,13 @@ class SettingsStore(
         val BUFFER_MS = intPreferencesKey("buffer_ms")
         val INVITE = stringPreferencesKey("invite_encrypted")
         val GROUP_ID = stringPreferencesKey("group_id")
+        val EXTRA_LATENCY_MS = intPreferencesKey("audio_extra_latency_ms")
+        val TRANSPORT_PREFERENCE = stringPreferencesKey("transport_preference")
     }
 
     private companion object {
         const val DEFAULT_BUFFER_MS = 20
+        const val CHAIN_MIC = "audio_mic"
+        const val CHAIN_PLAYBACK = "audio_playback"
     }
 }

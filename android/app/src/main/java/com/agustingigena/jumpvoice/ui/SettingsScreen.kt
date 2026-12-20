@@ -1,0 +1,653 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.agustingigena.jumpvoice.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.agustingigena.jumpvoice.R
+import com.agustingigena.jumpvoice.data.AudioPreset
+import com.agustingigena.jumpvoice.data.ChainSettings
+import com.agustingigena.jumpvoice.data.EqBand
+import com.agustingigena.jumpvoice.data.MAX_DEVICE_BUFFER_MS
+import com.agustingigena.jumpvoice.data.MAX_EQ_BANDS
+import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
+import com.agustingigena.jumpvoice.data.MIN_DEVICE_BUFFER_MS
+import com.agustingigena.jumpvoice.data.TransportPreference
+import java.util.Locale
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+@Composable
+internal fun SettingsScreen(
+    state: AppState,
+    viewModel: JumpVoiceViewModel,
+    onBack: () -> Unit,
+    onOpenAdvanced: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings_title)) },
+                navigationIcon = {
+                    TextButton(onClick = onBack) {
+                        Text(stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.display_name_section),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = state.displayName,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                text = stringResource(R.string.audio_preset_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            AudioPreset.entries.forEach { option ->
+                PresetOption(
+                    preset = option,
+                    selected = state.preset == option,
+                    onClick = { viewModel.setPreset(option) },
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                text = stringResource(R.string.transport_preference_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            TransportPreference.entries.forEach { option ->
+                TransportOption(
+                    preference = option,
+                    selected = state.transportPreference == option,
+                    onClick = { viewModel.setTransportPreference(option) },
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                text = stringResource(R.string.buffer_label),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            var bufferMs by remember(state.bufferMs) { mutableStateOf(state.bufferMs.toFloat()) }
+            Text(
+                text = stringResource(R.string.buffer_value, bufferMs.roundToInt()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Slider(
+                value = bufferMs,
+                onValueChange = { bufferMs = it },
+                onValueChangeFinished = { viewModel.setBufferMs(bufferMs.roundToInt()) },
+                valueRange = MIN_DEVICE_BUFFER_MS.toFloat()..MAX_DEVICE_BUFFER_MS.toFloat(),
+            )
+            Spacer(Modifier.height(16.dp))
+
+            OutlinedButton(
+                onClick = onOpenAdvanced,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.advanced_settings))
+            }
+            Text(
+                text = stringResource(R.string.advanced_settings_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = stringResource(R.string.security_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransportOption(
+    preference: TransportPreference,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column {
+            Text(
+                text = transportTitle(preference),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = transportDescription(preference),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun transportTitle(preference: TransportPreference): String {
+    return stringResource(
+        when (preference) {
+            TransportPreference.WIFI_DIRECT -> R.string.transport_wifi_direct
+            TransportPreference.BLUETOOTH -> R.string.transport_bluetooth
+            TransportPreference.INTERNET -> R.string.transport_internet
+        },
+    )
+}
+
+@Composable
+private fun transportDescription(preference: TransportPreference): String {
+    return stringResource(
+        when (preference) {
+            TransportPreference.WIFI_DIRECT -> R.string.transport_wifi_direct_desc
+            TransportPreference.BLUETOOTH -> R.string.transport_bluetooth_desc
+            TransportPreference.INTERNET -> R.string.transport_internet_desc
+        },
+    )
+}
+
+@Composable
+internal fun AdvancedSettingsScreen(
+    state: AppState,
+    viewModel: JumpVoiceViewModel,
+    onBack: () -> Unit,
+) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var extraLatency by remember(state.audioSettings.extraLatencyMs) {
+        mutableStateOf(state.audioSettings.extraLatencyMs.toFloat())
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.advanced_settings)) },
+                navigationIcon = {
+                    TextButton(onClick = onBack) {
+                        Text(stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.extra_latency_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.extra_latency_value, extraLatency.roundToInt()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Slider(
+                value = extraLatency,
+                onValueChange = { extraLatency = it },
+                onValueChangeFinished = { viewModel.setExtraLatencyMs(extraLatency.roundToInt()) },
+                valueRange = 0f..MAX_EXTRA_LATENCY_MS.toFloat(),
+            )
+            Spacer(Modifier.height(16.dp))
+
+            TabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text(stringResource(R.string.tab_microphone)) },
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text(stringResource(R.string.tab_playback)) },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
+            if (selectedTab == 0) {
+                ChainEditor(
+                    chain = state.audioSettings.micChain,
+                    onCommit = viewModel::setMicChain,
+                )
+            } else {
+                ChainEditor(
+                    chain = state.audioSettings.playbackChain,
+                    onCommit = viewModel::setPlaybackChain,
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = { viewModel.resetAudioSettings() }) {
+                Text(stringResource(R.string.restore_defaults))
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.advanced_saved_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChainEditor(
+    chain: ChainSettings,
+    onCommit: (ChainSettings) -> Unit,
+) {
+    var local by remember(chain) { mutableStateOf(chain) }
+
+    fun commit(next: ChainSettings) {
+        local = next
+        onCommit(next)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                SettingSlider(
+                    label = stringResource(R.string.gain_label),
+                    value = local.gainDb,
+                    valueText = formatDb(local.gainDb),
+                    valueRange = -24f..24f,
+                    onValueChange = { local = local.copy(gainDb = it) },
+                    onValueChangeFinished = { onCommit(local) },
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                SettingSwitch(
+                    label = stringResource(R.string.noise_suppression_label),
+                    checked = local.noiseSuppressionEnabled,
+                    onCheckedChange = {
+                        local = local.copy(noiseSuppressionEnabled = it)
+                        onCommit(local)
+                    },
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                SettingSwitch(
+                    label = stringResource(R.string.noise_gate_label),
+                    checked = local.gateEnabled,
+                    onCheckedChange = {
+                        local = local.copy(gateEnabled = it)
+                        onCommit(local)
+                    },
+                )
+                if (local.gateEnabled) {
+                    SettingSlider(
+                        label = stringResource(R.string.gate_threshold_label),
+                        value = local.gateThresholdDb,
+                        valueText = formatDb(local.gateThresholdDb),
+                        valueRange = -80f..-10f,
+                        onValueChange = { local = local.copy(gateThresholdDb = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                    SettingSlider(
+                        label = stringResource(R.string.gate_attack_label),
+                        value = local.gateAttackMs,
+                        valueText = formatMs(local.gateAttackMs),
+                        valueRange = 0.5f..50f,
+                        onValueChange = { local = local.copy(gateAttackMs = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                    SettingSlider(
+                        label = stringResource(R.string.gate_release_label),
+                        value = local.gateReleaseMs,
+                        valueText = formatMs(local.gateReleaseMs),
+                        valueRange = 10f..500f,
+                        onValueChange = { local = local.copy(gateReleaseMs = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                SettingSwitch(
+                    label = stringResource(R.string.equalizer_label),
+                    checked = local.eqEnabled,
+                    onCheckedChange = {
+                        local = local.copy(eqEnabled = it)
+                        onCommit(local)
+                    },
+                )
+                if (local.eqEnabled) {
+                    local.eqBands.forEachIndexed { index, band ->
+                        EqBandEditor(
+                            index = index,
+                            band = band,
+                            canRemove = local.eqBands.size > 1,
+                            onChange = { updated ->
+                                local = local.copy(
+                                    eqBands = local.eqBands.toMutableList().also {
+                                        it[index] = updated
+                                    },
+                                )
+                            },
+                            onRemove = {
+                                local = local.copy(
+                                    eqBands = local.eqBands.toMutableList().also {
+                                        it.removeAt(index)
+                                    },
+                                )
+                                onCommit(local)
+                            },
+                            onCommit = { onCommit(local) },
+                        )
+                    }
+                    if (local.eqBands.size < MAX_EQ_BANDS) {
+                        TextButton(
+                            onClick = {
+                                val next = local.copy(
+                                    eqBands = local.eqBands + EqBand(
+                                        frequencyHz = 6_000f,
+                                        q = 1f,
+                                        gainDb = 0f,
+                                    ),
+                                )
+                                commit(next)
+                            },
+                        ) {
+                            Text(stringResource(R.string.add_band))
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                SettingSwitch(
+                    label = stringResource(R.string.compressor_label),
+                    checked = local.compressorEnabled,
+                    onCheckedChange = {
+                        local = local.copy(compressorEnabled = it)
+                        onCommit(local)
+                    },
+                )
+                if (local.compressorEnabled) {
+                    SettingSlider(
+                        label = stringResource(R.string.compressor_threshold_label),
+                        value = local.compressorThresholdDb,
+                        valueText = formatDb(local.compressorThresholdDb),
+                        valueRange = -60f..0f,
+                        onValueChange = { local = local.copy(compressorThresholdDb = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                    SettingSlider(
+                        label = stringResource(R.string.compressor_ratio_label),
+                        value = local.compressorRatio,
+                        valueText = formatRatio(local.compressorRatio),
+                        valueRange = 1f..20f,
+                        onValueChange = { local = local.copy(compressorRatio = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                    SettingSlider(
+                        label = stringResource(R.string.compressor_attack_label),
+                        value = local.compressorAttackMs,
+                        valueText = formatMs(local.compressorAttackMs),
+                        valueRange = 0.5f..100f,
+                        onValueChange = { local = local.copy(compressorAttackMs = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                    SettingSlider(
+                        label = stringResource(R.string.compressor_release_label),
+                        value = local.compressorReleaseMs,
+                        valueText = formatMs(local.compressorReleaseMs),
+                        valueRange = 10f..1000f,
+                        onValueChange = { local = local.copy(compressorReleaseMs = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                    SettingSlider(
+                        label = stringResource(R.string.compressor_makeup_label),
+                        value = local.compressorMakeupDb,
+                        valueText = formatDb(local.compressorMakeupDb),
+                        valueRange = -12f..12f,
+                        onValueChange = { local = local.copy(compressorMakeupDb = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                SettingSwitch(
+                    label = stringResource(R.string.limiter_label),
+                    checked = local.limiterEnabled,
+                    onCheckedChange = {
+                        local = local.copy(limiterEnabled = it)
+                        onCommit(local)
+                    },
+                )
+                if (local.limiterEnabled) {
+                    SettingSlider(
+                        label = stringResource(R.string.limiter_ceiling_label),
+                        value = local.limiterCeilingDb,
+                        valueText = formatDb(local.limiterCeilingDb),
+                        valueRange = -12f..0f,
+                        onValueChange = { local = local.copy(limiterCeilingDb = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                    SettingSlider(
+                        label = stringResource(R.string.limiter_release_label),
+                        value = local.limiterReleaseMs,
+                        valueText = formatMs(local.limiterReleaseMs),
+                        valueRange = 5f..500f,
+                        onValueChange = { local = local.copy(limiterReleaseMs = it) },
+                        onValueChangeFinished = { onCommit(local) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqBandEditor(
+    index: Int,
+    band: EqBand,
+    canRemove: Boolean,
+    onChange: (EqBand) -> Unit,
+    onRemove: () -> Unit,
+    onCommit: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.eq_band_title, index + 1),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                if (canRemove) {
+                    TextButton(onClick = onRemove) {
+                        Text(stringResource(R.string.remove_band))
+                    }
+                }
+            }
+            SettingSlider(
+                label = stringResource(R.string.frequency_label),
+                value = frequencyToSlider(band.frequencyHz),
+                valueText = formatHz(band.frequencyHz),
+                valueRange = 0f..1f,
+                onValueChange = { onChange(band.copy(frequencyHz = sliderToFrequency(it))) },
+                onValueChangeFinished = onCommit,
+            )
+            SettingSlider(
+                label = stringResource(R.string.gain_db_label),
+                value = band.gainDb,
+                valueText = formatDb(band.gainDb),
+                valueRange = -12f..12f,
+                onValueChange = { onChange(band.copy(gainDb = it)) },
+                onValueChangeFinished = onCommit,
+            )
+            SettingSlider(
+                label = stringResource(R.string.q_label),
+                value = band.q,
+                valueText = formatQ(band.q),
+                valueRange = 0.3f..10f,
+                onValueChange = { onChange(band.copy(q = it)) },
+                onValueChangeFinished = onCommit,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingSlider(
+    label: String,
+    value: Float,
+    valueText: String,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            valueRange = valueRange,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private const val MIN_EQ_FREQUENCY_HZ = 40.0f
+private const val MAX_EQ_FREQUENCY_HZ = 16_000.0f
+
+private fun frequencyToSlider(frequencyHz: Float): Float {
+    val clamped = frequencyHz.coerceIn(MIN_EQ_FREQUENCY_HZ, MAX_EQ_FREQUENCY_HZ)
+    val ratio = ln(clamped / MIN_EQ_FREQUENCY_HZ) / ln(MAX_EQ_FREQUENCY_HZ / MIN_EQ_FREQUENCY_HZ)
+    return ratio.coerceIn(0f, 1f)
+}
+
+private fun sliderToFrequency(value: Float): Float {
+    val ratio = value.coerceIn(0f, 1f)
+    return MIN_EQ_FREQUENCY_HZ * (MAX_EQ_FREQUENCY_HZ / MIN_EQ_FREQUENCY_HZ).pow(ratio)
+}
+
+private fun formatDb(value: Float): String = String.format(Locale.US, "%+.1f dB", value)
+
+private fun formatMs(value: Float): String = String.format(Locale.US, "%.0f ms", value)
+
+private fun formatRatio(value: Float): String = String.format(Locale.US, "%.1f:1", value)
+
+private fun formatQ(value: Float): String = String.format(Locale.US, "%.2f", value)
+
+private fun formatHz(value: Float): String =
+    if (value >= 1_000f) {
+        String.format(Locale.US, "%.1f kHz", value / 1_000f)
+    } else {
+        String.format(Locale.US, "%.0f Hz", value)
+    }
