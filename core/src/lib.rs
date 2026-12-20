@@ -5,6 +5,7 @@ pub mod audio;
 pub mod frame;
 pub mod handshake;
 pub mod ids;
+pub mod internet;
 pub mod invite;
 pub mod routing;
 pub mod sim;
