@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,14 +21,14 @@ jobs:
           JUMPVOICE_KEYSTORE_PASSWORD: ${{ secrets.JUMPVOICE_KEYSTORE_PASSWORD }}
           JUMPVOICE_KEY_ALIAS: ${{ secrets.JUMPVOICE_KEY_ALIAS }}
           JUMPVOICE_KEY_PASSWORD: ${{ secrets.JUMPVOICE_KEY_PASSWORD }}
-          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
-          ADMOB_BANNER_UNIT_ID: ${{ vars.ADMOB_BANNER_UNIT_ID }}
+          ADMOB_APP_ID: ${{ secrets.APK_ADS_APP_ID }}
+          ADMOB_BANNER_UNIT_ID: ${{ secrets.APK_ADS_BANNER_ID }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$JUMPVOICE_KEYSTORE_PASSWORD" ] && [ -n "$JUMPVOICE_KEY_ALIAS" ] && [ -n "$JUMPVOICE_KEY_PASSWORD" ] && [ -n "$ADMOB_APP_ID" ] && [ -n "$ADMOB_BANNER_UNIT_ID" ]; then
             echo "signing_ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "signing_ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping signed release: configure Android signing secrets and AdMob variables first."
+            echo "::notice::Skipping signed release: configure Android signing secrets and APK_ADS_* secrets first."
           fi
 
   release:
@@ -66,8 +67,8 @@ jobs:
           JUMPVOICE_KEYSTORE_PASSWORD: ${{ secrets.JUMPVOICE_KEYSTORE_PASSWORD }}
           JUMPVOICE_KEY_ALIAS: ${{ secrets.JUMPVOICE_KEY_ALIAS }}
           JUMPVOICE_KEY_PASSWORD: ${{ secrets.JUMPVOICE_KEY_PASSWORD }}
-          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
-          ADMOB_BANNER_UNIT_ID: ${{ vars.ADMOB_BANNER_UNIT_ID }}
+          ADMOB_APP_ID: ${{ secrets.APK_ADS_APP_ID }}
+          ADMOB_BANNER_UNIT_ID: ${{ secrets.APK_ADS_BANNER_ID }}
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           bash scripts/build-android.sh
