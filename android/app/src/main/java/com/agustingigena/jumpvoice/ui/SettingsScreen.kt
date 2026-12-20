@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -24,7 +24,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.agustingigena.jumpvoice.R
@@ -62,14 +62,11 @@ internal fun SettingsScreen(
     onRequestPermissions: (List<String>) -> Unit,
 ) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text(stringResource(R.string.back))
-                    }
-                },
+            JumpVoiceTopBar(
+                title = stringResource(R.string.settings_title),
+                onBack = onBack,
             )
         },
     ) { innerPadding ->
@@ -78,109 +75,136 @@ internal fun SettingsScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.display_name_section),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = state.displayName,
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.display_name_section),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = state.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
 
             Text(
                 text = stringResource(R.string.audio_preset_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
             )
             Spacer(Modifier.height(8.dp))
-            AudioPreset.entries.forEach { option ->
-                PresetOption(
-                    preset = option,
-                    selected = state.preset == option,
-                    onClick = { viewModel.setPreset(option) },
-                )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(4.dp)) {
+                    AudioPreset.entries.forEach { option ->
+                        PresetOption(
+                            preset = option,
+                            selected = state.preset == option,
+                            onClick = { viewModel.setPreset(option) },
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(24.dp))
 
             Text(
                 text = stringResource(R.string.transport_preference_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
             )
             Spacer(Modifier.height(8.dp))
-            TransportPreference.entries.forEach { option ->
-                TransportOption(
-                    preference = option,
-                    selected = state.transportPreference == option,
-                    onClick = { viewModel.setTransportPreference(option) },
-                )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(4.dp)) {
+                    TransportPreference.entries.forEach { option ->
+                        TransportOption(
+                            preference = option,
+                            selected = state.transportPreference == option,
+                            onClick = { viewModel.setTransportPreference(option) },
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(24.dp))
 
-            Text(
-                text = stringResource(R.string.buffer_label),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            var bufferMs by remember(state.bufferMs) { mutableStateOf(state.bufferMs.toFloat()) }
-            Text(
-                text = stringResource(R.string.buffer_value, bufferMs.roundToInt()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-                value = bufferMs,
-                onValueChange = { bufferMs = it },
-                onValueChangeFinished = { viewModel.setBufferMs(bufferMs.roundToInt()) },
-                valueRange = MIN_DEVICE_BUFFER_MS.toFloat()..MAX_DEVICE_BUFFER_MS.toFloat(),
-            )
-            Spacer(Modifier.height(16.dp))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.buffer_label),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    var bufferMs by remember(state.bufferMs) { mutableStateOf(state.bufferMs.toFloat()) }
+                    Text(
+                        text = stringResource(R.string.buffer_value, bufferMs.roundToInt()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = bufferMs,
+                        onValueChange = { bufferMs = it },
+                        onValueChangeFinished = { viewModel.setBufferMs(bufferMs.roundToInt()) },
+                        valueRange = MIN_DEVICE_BUFFER_MS.toFloat()..MAX_DEVICE_BUFFER_MS.toFloat(),
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
 
-            OutlinedButton(
+            SettingsLinkCard(
+                title = stringResource(R.string.advanced_settings),
+                description = stringResource(R.string.advanced_settings_desc),
                 onClick = onOpenAdvanced,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.advanced_settings))
-            }
-            Text(
-                text = stringResource(R.string.advanced_settings_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
             )
-            Spacer(Modifier.height(16.dp))
-            OutlinedButton(
+            Spacer(Modifier.height(12.dp))
+            SettingsLinkCard(
+                title = stringResource(R.string.settings_triggers),
+                description = stringResource(R.string.triggers_explanation),
                 onClick = onOpenTriggers,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.settings_triggers))
-            }
-            Spacer(Modifier.height(16.dp))
-            OutlinedButton(
-                onClick = onOpenInternet,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.internet_p2p_title))
-            }
-            Text(
-                text = stringResource(R.string.internet_p2p_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
             )
-            Spacer(Modifier.height(16.dp))
-            PermissionsPanel(state.permissions, onRequestPermissions)
-            Spacer(Modifier.height(24.dp))
-            OutlinedButton(
+            Spacer(Modifier.height(12.dp))
+            SettingsLinkCard(
+                title = stringResource(R.string.internet_p2p_title),
+                description = stringResource(R.string.internet_p2p_desc),
+                onClick = onOpenInternet,
+            )
+            Spacer(Modifier.height(12.dp))
+            SettingsLinkCard(
+                title = stringResource(R.string.support_entry),
+                description = stringResource(R.string.premium_description),
                 onClick = onOpenSupport,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.support_entry))
-            }
+            )
+            Spacer(Modifier.height(20.dp))
+            PermissionsPanel(state.permissions, onRequestPermissions)
             Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.security_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsLinkCard(
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -197,15 +221,21 @@ private fun TransportOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = onClick)
-        Column {
+        Spacer(Modifier.width(8.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 10.dp),
+        ) {
             Text(
                 text = transportTitle(preference),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
             )
             Text(
                 text = transportDescription(preference),
@@ -250,14 +280,11 @@ internal fun AdvancedSettingsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.advanced_settings)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text(stringResource(R.string.back))
-                    }
-                },
+            JumpVoiceTopBar(
+                title = stringResource(R.string.advanced_settings),
+                onBack = onBack,
             )
         },
     ) { innerPadding ->
@@ -266,7 +293,7 @@ internal fun AdvancedSettingsScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(
                 text = stringResource(R.string.extra_latency_title),

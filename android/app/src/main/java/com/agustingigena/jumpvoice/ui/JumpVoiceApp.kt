@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 
 package com.agustingigena.jumpvoice.ui
 
@@ -12,20 +15,25 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,12 +59,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.agustingigena.jumpvoice.BuildConfig
@@ -207,12 +218,16 @@ private fun OnboardingScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(horizontal = 20.dp, vertical = 24.dp),
     ) {
+        JumpVoiceLogo(markSize = 44.dp)
+        Spacer(Modifier.height(24.dp))
         Text(
             text = stringResource(R.string.onboarding_title),
             style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -220,7 +235,7 @@ private fun OnboardingScreen(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(28.dp))
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -232,15 +247,19 @@ private fun OnboardingScreen(
         Spacer(Modifier.height(24.dp))
         Text(
             text = stringResource(R.string.audio_preset_title),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
         )
         Spacer(Modifier.height(8.dp))
-        AudioPreset.entries.forEach { option ->
-            PresetOption(
-                preset = option,
-                selected = preset == option,
-                onClick = { presetName = option.name },
-            )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(4.dp)) {
+                AudioPreset.entries.forEach { option ->
+                    PresetOption(
+                        preset = option,
+                        selected = preset == option,
+                        onClick = { presetName = option.name },
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(24.dp))
         Card(modifier = Modifier.fillMaxWidth()) {
@@ -260,7 +279,7 @@ private fun OnboardingScreen(
                     Text(
                         text = stringResource(R.string.onboarding_permissions_all_granted),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.secondary,
                     )
                 } else if (permissionsLoaded) {
                     state.permissions.filterNot { it.enabled }.forEach { permission ->
@@ -289,7 +308,9 @@ private fun OnboardingScreen(
                 viewModel.completeOnboarding(name, preset)
             },
             enabled = name.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp),
         ) {
             Text(stringResource(R.string.continue_label))
         }
@@ -332,14 +353,16 @@ private fun HomeScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
+                title = { JumpVoiceLogo(markSize = 28.dp) },
                 actions = {
                     TextButton(onClick = onOpenSettings) {
                         Text(stringResource(R.string.settings))
                     }
                 },
+                colors = jumpVoiceTopBarColors(),
             )
         },
         bottomBar = {
@@ -353,15 +376,29 @@ private fun HomeScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(
-                text = stringResource(
-                    if (state.inviteCode != null) R.string.status_group else R.string.status_idle,
-                ),
-                style = MaterialTheme.typography.titleMedium,
+                text = stringResource(R.string.home_hero_title),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.home_hero_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FeatureChip(stringResource(R.string.home_chip_nodes))
+                FeatureChip(stringResource(R.string.home_chip_mesh))
+                FeatureChip(stringResource(R.string.home_chip_accounts))
+            }
+            Spacer(Modifier.height(20.dp))
             SessionControls(
                 state = state,
                 onStart = viewModel::startSession,
@@ -373,8 +410,13 @@ private fun HomeScreen(
             )
             Spacer(Modifier.height(12.dp))
             PermissionsPanel(state.permissions, onRequestPermissions)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(20.dp))
 
+            Text(
+                text = stringResource(R.string.group_section_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(8.dp))
             val inviteCode = state.inviteCode
             val groupId = state.groupId
             if (inviteCode != null && groupId != null) {
@@ -385,28 +427,39 @@ private fun HomeScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            text = groupId,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.invite_code),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         SelectionContainer {
                             Text(
-                                text = inviteCode,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
+                                text = groupId,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontFamily = JumpVoiceMono,
                             )
                         }
                         Spacer(Modifier.height(12.dp))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.invite_code),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = inviteCode,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = JumpVoiceMono,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
                         Text(
                             text = stringResource(R.string.invite_qr_hint),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -414,32 +467,57 @@ private fun HomeScreen(
                             code = inviteCode,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .size(220.dp),
+                                .size(184.dp)
+                                .clip(MaterialTheme.shapes.small),
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                clipboard?.setPrimaryClip(ClipData.newPlainText("JumpVoice", inviteCode))
-                                Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
-                            }) {
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText("JumpVoice", inviteCode))
+                                    Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
                                 Text(stringResource(R.string.copy))
                             }
-                            OutlinedButton(onClick = { viewModel.createGroup() }) {
+                            OutlinedButton(
+                                onClick = { viewModel.createGroup() },
+                                modifier = Modifier.weight(1f),
+                            ) {
                                 Text(stringResource(R.string.new_group))
                             }
                         }
                         Spacer(Modifier.height(4.dp))
-                        TextButton(onClick = { viewModel.leaveGroup() }) {
+                        TextButton(
+                            onClick = { viewModel.leaveGroup() },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
                             Text(stringResource(R.string.leave_group))
                         }
                     }
                 }
             } else {
-                Button(
-                    onClick = { viewModel.createGroup() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.create_group))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.group_empty_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { viewModel.createGroup() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.create_group))
+                        }
+                    }
                 }
             }
 
@@ -449,36 +527,44 @@ private fun HomeScreen(
                 style = MaterialTheme.typography.titleLarge,
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = joinCode,
-                onValueChange = {
-                    joinCode = it
-                    viewModel.clearMessages()
-                },
-                label = { Text(stringResource(R.string.join_code_label)) },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { viewModel.joinGroup(joinCode) },
-                enabled = joinCode.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.join))
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = {
-                    if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                        launchScanner()
-                    } else {
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    OutlinedTextField(
+                        value = joinCode,
+                        onValueChange = {
+                            joinCode = it
+                            viewModel.clearMessages()
+                        },
+                        label = { Text(stringResource(R.string.join_code_label)) },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { viewModel.joinGroup(joinCode) },
+                        enabled = joinCode.isNotBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.join))
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.scan_qr))
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                launchScanner()
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.scan_qr))
+                    }
+                }
             }
 
             state.error?.let { error ->
@@ -498,13 +584,31 @@ private fun HomeScreen(
                 )
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.security_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun FeatureChip(label: String) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            maxLines = 1,
+        )
     }
 }
 
@@ -552,15 +656,21 @@ internal fun PresetOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = onClick)
-        Column {
+        Spacer(Modifier.width(8.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 10.dp),
+        ) {
             Text(
                 text = presetTitle(preset),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
             )
             Text(
                 text = presetDescription(preset),

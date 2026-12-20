@@ -191,4 +191,11 @@
     <string name="support_donation_title">Donate with GitHub Sponsors</string>
     <string name="support_donation_body">Donations are optional and do not unlock any features. JumpVoice stays free with ads, and premium is purchased through Google Play.</string>
     <string name="support_sponsors_button">Open GitHub Sponsors</string>
+    <string name="home_hero_title">Your group intercom.</string>
+    <string name="home_hero_body">Full-duplex voice for 2–4 bikes. No accounts, no app backend, no TURN relay.</string>
+    <string name="home_chip_nodes">2–4 nodes</string>
+    <string name="home_chip_mesh">Multi-hop mesh</string>
+    <string name="home_chip_accounts">No accounts</string>
+    <string name="group_section_title">Your group</string>
+    <string name="group_empty_hint">Create a group and invite up to 3 riders with a QR code.</string>
 </resources>

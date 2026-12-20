@@ -107,14 +107,11 @@ internal fun InternetScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.internet_p2p_title)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text(stringResource(R.string.back))
-                    }
-                },
+            JumpVoiceTopBar(
+                title = stringResource(R.string.internet_p2p_title),
+                onBack = onBack,
             )
         },
     ) { innerPadding ->
@@ -123,7 +120,7 @@ internal fun InternetScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(
                 text = stringResource(R.string.internet_p2p_desc),

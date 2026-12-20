@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="JumpVoice">
+  <defs>
+    <linearGradient id="jv-mark" x1="7" y1="32" x2="57" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F84FCC"/>
+      <stop offset="0.52" stop-color="#9B6BFF"/>
+      <stop offset="1" stop-color="#00DBE4"/>
+    </linearGradient>
+  </defs>
+  <path d="M7 16h11.5L32 39.5 45.5 16H57L39.5 52h-15z" fill="url(#jv-mark)"/>
+  <circle cx="32" cy="9" r="4" fill="#00DBE4"/>
+</svg>

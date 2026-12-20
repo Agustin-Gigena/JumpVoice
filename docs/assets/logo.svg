@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 152" width="560" height="152" role="img" aria-label="JumpVoice">
+  <defs>
+    <linearGradient id="jv-logo-mark" x1="7" y1="32" x2="57" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F84FCC"/>
+      <stop offset="0.52" stop-color="#9B6BFF"/>
+      <stop offset="1" stop-color="#00DBE4"/>
+    </linearGradient>
+  </defs>
+  <rect width="560" height="152" rx="28" fill="#08090B"/>
+  <g transform="translate(36 28) scale(1.5)">
+    <path d="M7 16h11.5L32 39.5 45.5 16H57L39.5 52h-15z" fill="url(#jv-logo-mark)"/>
+    <circle cx="32" cy="9" r="4" fill="#00DBE4"/>
+  </g>
+  <text x="164" y="92" fill="#F7F7F8" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="52" font-weight="700" letter-spacing="-1.5">JumpVoice</text>
+</svg>

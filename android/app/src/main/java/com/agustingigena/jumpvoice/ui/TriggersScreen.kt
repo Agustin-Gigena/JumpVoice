@@ -52,12 +52,11 @@ fun TriggersScreen(
     LaunchedEffect(Unit) { viewModel.refreshBondedDevices() }
     LaunchedEffect(bluetoothState?.enabled) { viewModel.refreshBondedDevices() }
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.triggers_title)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-                },
+            JumpVoiceTopBar(
+                title = stringResource(R.string.triggers_title),
+                onBack = onBack,
             )
         },
     ) { padding ->
@@ -66,7 +65,7 @@ fun TriggersScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(
                 text = stringResource(R.string.triggers_explanation),

@@ -39,14 +39,11 @@ fun SupportScreen(
 ) {
     val uriHandler = LocalUriHandler.current
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.support_title)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text(stringResource(R.string.back))
-                    }
-                },
+            com.agustingigena.jumpvoice.ui.JumpVoiceTopBar(
+                title = stringResource(R.string.support_title),
+                onBack = onBack,
             )
         },
     ) { innerPadding ->
@@ -55,7 +52,7 @@ fun SupportScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(
                 text = stringResource(R.string.premium_title),
