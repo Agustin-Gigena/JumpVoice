@@ -27,12 +27,9 @@ impl AudioChain {
         if !block.len().is_multiple_of(NNNOISELESS_FRAME_SAMPLES) {
             return Err(AudioError::InvalidBlockLength);
         }
-        for chunk in block.chunks_exact_mut(NNNOISELESS_FRAME_SAMPLES) {
+        for chunk in block.as_chunks_mut::<NNNOISELESS_FRAME_SAMPLES>().0 {
             self.gain.process(chunk);
-            let frame: &mut [f32; NNNOISELESS_FRAME_SAMPLES] = chunk
-                .try_into()
-                .map_err(|_| AudioError::InvalidBlockLength)?;
-            self.noise_suppression.process_480(frame);
+            self.noise_suppression.process_480(chunk);
             self.gate.process(chunk);
             self.eq.process(chunk);
             self.compressor.process(chunk);
