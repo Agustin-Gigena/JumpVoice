@@ -11,3 +11,7 @@ Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
+### Commits
+
+Always use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `docs: ...`, `test(scope): ...`).
