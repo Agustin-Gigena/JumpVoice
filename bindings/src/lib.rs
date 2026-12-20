@@ -9,6 +9,7 @@ use jumpvoice_core::invite::{Invite, InviteError};
 pub enum FfiError {
     InvalidInvite { reason: String },
     Audio { reason: String },
+    Internet { reason: String },
     RandomFailure,
 }
 
@@ -17,6 +18,7 @@ impl std::fmt::Display for FfiError {
         match self {
             Self::InvalidInvite { reason } => write!(f, "invalid invite: {reason}"),
             Self::Audio { reason } => write!(f, "audio error: {reason}"),
+            Self::Internet { reason } => write!(f, "internet error: {reason}"),
             Self::RandomFailure => write!(f, "random source failed"),
         }
     }

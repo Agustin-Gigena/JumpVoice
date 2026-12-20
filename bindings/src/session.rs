@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
@@ -11,6 +11,10 @@ use jumpvoice_core::audio::settings as core_settings;
 use jumpvoice_core::frame::{open_frame, seal_frame, FrameHeader, FrameKind};
 use jumpvoice_core::handshake::{auth_tag, verify_peer, Hello};
 use jumpvoice_core::ids::{GroupId, NodeId};
+use jumpvoice_core::internet::{
+    DeliveryClass, InternetConfig, LinkEvent, LinkIdentity, LinkState as CoreInternetLinkState,
+    UdpInternetLink,
+};
 use jumpvoice_core::invite::{Invite, InviteError};
 use jumpvoice_core::routing::link_state::{
     ApplyOutcome, LinkAdvertisement, LinkStateAdvertisement,
@@ -32,11 +36,13 @@ const PACKET_DATA: u8 = 3;
 const HELLO_BYTES: usize = 1 + 1 + 16 + 16 + 32;
 const ADVERT_FIXED_BYTES: usize = 1 + 16 + 8 + 2;
 const ADVERT_LINK_BYTES: usize = 16 + 1 + 4 + 2;
+const MAX_INTERNET_OUTBOX_FRAMES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum LinkKind {
     WifiDirect,
     BleL2cap,
+    Internet,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -70,6 +76,7 @@ struct InnerSession {
     audio: AudioRuntime,
     router: MeshRouter,
     links: BTreeMap<i64, LinkState>,
+    internet: Option<InternetBridge>,
     next_link_id: i64,
     local_sequence: u64,
     control_sequence: u64,
@@ -77,14 +84,26 @@ struct InnerSession {
     stopped: bool,
 }
 
+enum LinkIo {
+    Callback(Box<dyn TransportLinkIo>),
+    Internet,
+}
+
 struct LinkState {
     kind: LinkKind,
-    io: Box<dyn TransportLinkIo>,
+    io: LinkIo,
     local_hello: Hello,
     peer_hello: Option<Hello>,
     peer: Option<NodeId>,
     authenticated: bool,
     buffer: Vec<u8>,
+}
+
+struct InternetBridge {
+    link: UdpInternetLink,
+    link_id: i64,
+    outbox: VecDeque<Vec<u8>>,
+    state: CoreInternetLinkState,
 }
 
 #[uniffi::export]
@@ -128,7 +147,7 @@ impl Session {
             link_id,
             LinkState {
                 kind,
-                io,
+                io: LinkIo::Callback(io),
                 local_hello,
                 peer_hello: None,
                 peer: None,
@@ -147,6 +166,13 @@ impl Session {
 
     pub fn detach_link(&self, link_id: i64) {
         let mut inner = lock_inner(&self.shared);
+        if inner
+            .internet
+            .as_ref()
+            .is_some_and(|bridge| bridge.link_id == link_id)
+        {
+            inner.close_internet();
+        }
         let removed = inner.links.remove(&link_id);
         if removed.is_some() && !inner.stopped {
             inner.broadcast_local_advertisement();
@@ -162,6 +188,73 @@ impl Session {
         let settings = core_settings::AudioSettings::try_from(settings)?;
         let mut inner = lock_inner(&self.shared);
         inner.audio.update_settings(settings).map_err(audio_error)
+    }
+
+    pub fn start_internet_offer(&self) -> Result<String, FfiError> {
+        let mut inner = lock_inner(&self.shared);
+        let local_hello =
+            Hello::new(inner.invite.group_id, inner.local).map_err(|_| FfiError::RandomFailure)?;
+        inner.close_internet();
+        let identity = LinkIdentity {
+            group_id: inner.invite.group_id,
+            node_id: inner.local,
+        };
+        let started = UdpInternetLink::start_offer(
+            Instant::now(),
+            now_unix(),
+            &InternetConfig::default(),
+            inner.invite.key,
+            identity,
+        )
+        .map_err(internet_error)?;
+        let code = started.code.clone();
+        inner.install_internet(local_hello, started.link);
+        Ok(code)
+    }
+
+    pub fn accept_internet_offer(&self, offer_code: String) -> Result<String, FfiError> {
+        let mut inner = lock_inner(&self.shared);
+        let local_hello =
+            Hello::new(inner.invite.group_id, inner.local).map_err(|_| FfiError::RandomFailure)?;
+        inner.close_internet();
+        let identity = LinkIdentity {
+            group_id: inner.invite.group_id,
+            node_id: inner.local,
+        };
+        let started = UdpInternetLink::accept_offer(
+            Instant::now(),
+            now_unix(),
+            &InternetConfig::default(),
+            inner.invite.key,
+            identity,
+            offer_code.trim(),
+        )
+        .map_err(internet_error)?;
+        let code = started.code.clone();
+        inner.install_internet(local_hello, started.link);
+        Ok(code)
+    }
+
+    pub fn accept_internet_answer(&self, answer_code: String) -> Result<(), FfiError> {
+        let mut inner = lock_inner(&self.shared);
+        let Some(bridge) = inner.internet.as_mut() else {
+            return Err(FfiError::Internet {
+                reason: "no internet offer is active".to_string(),
+            });
+        };
+        bridge
+            .link
+            .accept_answer(Instant::now(), now_unix(), answer_code.trim())
+            .map_err(internet_error)
+    }
+
+    pub fn internet_state(&self) -> String {
+        let inner = lock_inner(&self.shared);
+        inner
+            .internet
+            .as_ref()
+            .map(|bridge| internet_state_name(bridge.state).to_string())
+            .unwrap_or_else(|| "none".to_string())
     }
 
     pub fn stop(&self) {
@@ -181,6 +274,7 @@ impl Session {
         }
         let mut inner = lock_inner(&self.shared);
         inner.stopped = true;
+        inner.close_internet();
         inner.links.clear();
         inner.audio.stop();
     }
@@ -216,6 +310,7 @@ pub fn open_session(config: SessionConfig) -> Result<Arc<Session>, FfiError> {
             audio,
             router: MeshRouter::new(local, RouterConfig::default()),
             links: BTreeMap::new(),
+            internet: None,
             next_link_id: 1,
             local_sequence: 0,
             control_sequence: 1,
@@ -248,6 +343,7 @@ fn session_worker(shared: Arc<SharedSession>) {
         }
         {
             let mut inner = lock_inner(&shared);
+            inner.poll_internet();
             inner.pump_audio();
             if !inner.links.is_empty() && last_advertisement.elapsed() >= Duration::from_secs(2) {
                 inner.broadcast_local_advertisement();
@@ -259,6 +355,82 @@ fn session_worker(shared: Arc<SharedSession>) {
 }
 
 impl InnerSession {
+    fn close_internet(&mut self) {
+        if let Some(mut bridge) = self.internet.take() {
+            bridge.link.close(Instant::now());
+            self.links.remove(&bridge.link_id);
+        }
+    }
+
+    fn install_internet(&mut self, local_hello: Hello, link: UdpInternetLink) {
+        let link_id = self.next_link_id;
+        self.next_link_id = self.next_link_id.saturating_add(1);
+        self.internet = Some(InternetBridge {
+            link,
+            link_id,
+            outbox: VecDeque::new(),
+            state: CoreInternetLinkState::Connecting,
+        });
+        self.links.insert(
+            link_id,
+            LinkState {
+                kind: LinkKind::Internet,
+                io: LinkIo::Internet,
+                local_hello,
+                peer_hello: None,
+                peer: None,
+                authenticated: false,
+                buffer: Vec::new(),
+            },
+        );
+        let hello_packet = encode_hello(&local_hello);
+        self.send_packet(link_id, &hello_packet);
+    }
+
+    fn poll_internet(&mut self) {
+        let Some(mut bridge) = self.internet.take() else {
+            return;
+        };
+        let now = Instant::now();
+        let mut frames = Vec::new();
+        match bridge.link.poll(now) {
+            Ok(events) => {
+                for event in events {
+                    match event {
+                        LinkEvent::Frame { bytes, .. } => frames.push(bytes),
+                        LinkEvent::StateChanged(state) => bridge.state = state,
+                        LinkEvent::Failed(_) => bridge.state = CoreInternetLinkState::Unavailable,
+                        _ => {}
+                    }
+                }
+            }
+            Err(_) => bridge.state = CoreInternetLinkState::Unavailable,
+        }
+        bridge.state = bridge.link.state();
+        while bridge.state == CoreInternetLinkState::Connected {
+            let Some(bytes) = bridge.outbox.front().cloned() else {
+                break;
+            };
+            match bridge
+                .link
+                .send_frame(now, DeliveryClass::ReliableControl, &bytes)
+            {
+                Ok(()) => {
+                    bridge.outbox.pop_front();
+                }
+                Err(_) => {
+                    bridge.state = bridge.link.state();
+                    break;
+                }
+            }
+        }
+        let link_id = bridge.link_id;
+        self.internet = Some(bridge);
+        for frame in frames {
+            self.on_link_bytes(link_id, &frame);
+        }
+    }
+
     fn on_link_bytes(&mut self, link_id: i64, bytes: &[u8]) {
         let mut packets = Vec::new();
         let Some(link) = self.links.get_mut(&link_id) else {
@@ -527,10 +699,24 @@ impl InnerSession {
             return;
         }
         let framed = encode_framed(packet);
+        let is_internet = match self.links.get(&link_id) {
+            Some(link) => matches!(link.io, LinkIo::Internet),
+            None => return,
+        };
+        if is_internet {
+            if let Some(bridge) = self.internet.as_mut() {
+                if bridge.outbox.len() < MAX_INTERNET_OUTBOX_FRAMES {
+                    bridge.outbox.push_back(framed);
+                }
+            }
+            return;
+        }
         let Some(link) = self.links.get(&link_id) else {
             return;
         };
-        let _ = link.io.write(framed);
+        if let LinkIo::Callback(io) = &link.io {
+            let _ = io.write(framed);
+        }
     }
 
     fn authenticated_peers(&self) -> Vec<NodeId> {
@@ -680,6 +866,30 @@ fn transport_metrics(kind: LinkKind) -> (Transport, u32, u16) {
     match kind {
         LinkKind::WifiDirect => (Transport::WifiDirect, 15, 0),
         LinkKind::BleL2cap => (Transport::Bluetooth, 45, 0),
+        LinkKind::Internet => (Transport::Internet, 80, 0),
+    }
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+fn internet_error(error: jumpvoice_core::internet::InternetError) -> FfiError {
+    FfiError::Internet {
+        reason: error.to_string(),
+    }
+}
+
+fn internet_state_name(state: CoreInternetLinkState) -> &'static str {
+    match state {
+        CoreInternetLinkState::Connecting => "connecting",
+        CoreInternetLinkState::Connected => "connected",
+        CoreInternetLinkState::Reconnecting => "reconnecting",
+        CoreInternetLinkState::Unavailable => "unavailable",
+        CoreInternetLinkState::Closed => "closed",
     }
 }
 
