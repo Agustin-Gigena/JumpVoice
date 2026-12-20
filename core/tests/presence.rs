@@ -41,6 +41,38 @@ fn roster_only_returns_connected_recent_nodes() {
 }
 
 #[test]
+fn snapshot_omits_connected_nodes_without_live_presence() {
+    let local = node(1);
+    let stale = node(2);
+    let never_seen = node(3);
+    let live = node(4);
+    let mut registry = ParticipantRegistry::default();
+    registry.observe(stale, "Viejo".into(), 1_000);
+    registry.observe(live, "Ana".into(), 1_000);
+    let connected = BTreeSet::from([stale, never_seen, live]);
+    let speakers = BTreeSet::new();
+    let now_ms = 1_000 + PRESENCE_TTL_MS + 1;
+    let snapshot = registry.snapshot(local, "Yo", &connected, &speakers, false, now_ms);
+    // stale is older than TTL at now_ms; move live presence current to prove inclusion.
+    assert_eq!(
+        snapshot
+            .iter()
+            .map(|p| p.display_name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Yo"]
+    );
+    registry.observe(live, "Ana".into(), now_ms);
+    let snapshot = registry.snapshot(local, "Yo", &connected, &speakers, false, now_ms);
+    assert_eq!(
+        snapshot
+            .iter()
+            .map(|p| p.display_name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Yo", "Ana"]
+    );
+}
+
+#[test]
 fn speaking_tracker_applies_threshold_hold_and_local_mute() {
     let source = node(2);
     let mut tracker = SpeakingTracker::default();
