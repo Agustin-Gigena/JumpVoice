@@ -73,7 +73,7 @@ La función no agrega cuentas, fotos, permisos nuevos ni servidores. Los nodos d
 - El alias es el nombre visible normalizado del nodo. Si todavía no se recibió nombre, se espera hasta `PARTICIPANT_NAME_GRACE_MS = 2_000 ms`; si sigue vacío se usa el fallback `Nodo ABCD`. Si el nombre real llega después, el avatar se actualiza pero no se repite el anuncio.
 - No se anuncia el nodo local: su ingreso lo cubre el aviso existente de sesión (`Has ingresado al grupo ...`) con su retardo configurable.
 - Si el nodo se desconecta y vuelve a conectar, se considera un nuevo episodio y se vuelve a anunciar. Presencias repetidas del mismo nodo no duplican el aviso.
-- Los avisos de ingreso de participantes usan la misma salida de voz/SCO que el aviso de conexión local, se serializan en una cola y no se interrumpen entre sí. Si llegan durante la espera del anuncio local, se encolan después de ese anuncio.
+- Los avisos de ingreso de participantes usan la misma salida de voz/SCO que el aviso de conexión local y los avisos de fallback de transporte, se serializan en una cola compartida y no se interrumpen entre sí. Si llegan durante la espera del anuncio local, se encolan después de ese anuncio.
 - Si la sesión se detiene antes de poder anunciar, se cancela el aviso pendiente.
 - Si varios nodos se conectan a la vez, se anuncian en orden determinístico de conexión/`NodeId` sin superponerse.
 

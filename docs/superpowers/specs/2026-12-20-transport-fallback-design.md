@@ -22,6 +22,7 @@ Se elimina el selector de “transporte preferido” de Ajustes. El router del n
 - Intentar primero Wi‑Fi Direct, luego Bluetooth LE L2CAP y, por último, Internet P2P.
 - Preferir Wi‑Fi Direct sobre Bluetooth y Bluetooth sobre Internet cuando hay más de un enlace disponible.
 - Cuando no haya enlace local, ofrecer Internet P2P sin que el usuario tenga que buscar manualmente el generador de oferta.
+- Avisar por voz y por texto cuando se haga fallback a otro método de transporte.
 - Mantener el comportamiento de multi-salto y la posibilidad de usar más de un enlace si están disponibles.
 
 ### No objetivos
@@ -57,7 +58,20 @@ Se elimina el selector de “transporte preferido” de Ajustes. El router del n
 - Si `startInternetOffer()` falla, se muestra el error existente de Internet y no se reintenta en bucle; el usuario puede reintentar manualmente.
 - Si un par local se conecta antes de `LOCAL_INTERNET_FALLBACK_MS`, no se genera la oferta automática.
 
-### 3.3 Configuración
+### 3.3 Avisos de fallback
+
+- Cada vez que el coordinador cambia a un método de menor prioridad por falta de enlace, emite un aviso por voz y uno de texto, una sola vez por destino y por sesión.
+- Al iniciar Bluetooth como fallback se usa el texto localizado:
+  - español: `Sin enlace Wi‑Fi Direct. Probando Bluetooth.`;
+  - inglés: `No Wi-Fi Direct link. Trying Bluetooth.`
+- Al abrir Internet P2P como fallback se usa:
+  - español: `Sin conexión local. Abriendo Internet P2P.`;
+  - inglés: `No local connection. Opening Internet P2P.`
+- El aviso de texto se muestra en la pantalla de Inicio junto a `SessionControls` y también en `InternetScreen` si esa pantalla está abierta; se conserva mientras dure la sesión y se limpia al detenerla o iniciar una nueva.
+- La locución usa la misma salida de voz/SCO y la misma cola serializada que el anuncio de ingreso al grupo y los avisos `{alias} se unió al grupo`. No debe cortar un anuncio en curso ni superponerse con otro.
+- No se emite aviso si el transporte ya estaba activo, si no hubo fallback o si un par local se conectó antes del cambio.
+
+### 3.4 Configuración
 
 - Eliminar el selector de tres botones de radio de “Transporte preferido” en `SettingsScreen`.
 - En su lugar mostrar una tarjeta informativa no interactiva con el texto localizado:
@@ -86,12 +100,14 @@ Se elimina el selector de “transporte preferido” de Ajustes. El router del n
 - El fallback de Internet llama una sola vez a `startInternetOffer()` y publica el código resultante en el estado de la sesión/UI; no llama al núcleo desde el hilo principal.
 - `SessionStatus`/estado de UI debe exponer un evento consumible de “abrir Internet P2P” con el código de oferta disponible, y limpiarlo después de que la UI lo atienda para no reabrir la pantalla en cada recomposición.
 - La navegación a la pantalla Internet P2P se hace desde `JumpVoiceApp` al observar ese evento, sin meter navegación en el coordinador.
+- Extender `SessionAudioCue` con un aviso de fallback de transporte que use la cola TTS compartida (`QUEUE_ADD`) y extender el estado de sesión/UI con el aviso de texto localizado; el ViewModel mapea el tipo de fallback a los recursos de idioma y lo expone a `SessionControls` e `InternetScreen`.
 - Mantener los permisos actuales: si faltan permisos Wi‑Fi Direct/BLE, se registra `PERMISSION_DENIED` y se avanza al siguiente transporte; el flujo de permisos existente sigue siendo el punto para concederlos.
 
 ### 4.3 UI y textos
 
 - Quitar de `SettingsScreen` el `TransportPreference.entries.forEach`, `TransportOption`, `transportTitle` y `transportDescription` basados en selección.
 - Agregar una tarjeta estática de orden de conexión con título/descripción en inglés y español.
+- Mostrar el aviso de texto de fallback en `SessionControls` y en `InternetScreen`; agregar strings localizados de los textos de la sección 3.3.
 - `InternetScreen` debe mostrar el código de oferta generado automáticamente y permitir copiar/compartir el QR como hoy; no duplicar el flujo de oferta.
 - Mantener la tarjeta de Ajustes para abrir Internet P2P manualmente (crear oferta, unirse o ingresar respuesta).
 
@@ -104,6 +120,7 @@ Se elimina el selector de “transporte preferido” de Ajustes. El router del n
 - La oferta de Internet se genera solo con sesión activa; si la sesión se detiene mientras se genera, se ignora el resultado y se limpia el estado.
 - Si el usuario ya inició el flujo de Internet manualmente, el fallback automático no crea una segunda oferta.
 - Si se pierde un enlace local después de haber descartado Bluetooth, el vigilante vuelve a iniciar el siguiente transporte siguiendo la cadena.
+- Un fallback no duplica su aviso si el transporte ya estaba activo o si se reintenta el mismo destino en la misma sesión; los avisos de voz y texto se limpian al detener la sesión.
 - La UI nunca muestra los tres transportes como opciones seleccionables simultáneas; la tarjeta informativa no es clickeable.
 
 ## 6. Pruebas y aceptación
@@ -118,6 +135,7 @@ Se elimina el selector de “transporte preferido” de Ajustes. El router del n
   - a los `LOCAL_INTERNET_FALLBACK_MS` sin enlaces locales se llama `startInternetOffer()` una sola vez y se publica el evento de abrir Internet;
   - con un enlace local conectado antes del timeout no se llama a `startInternetOffer()`;
   - al detener la sesión se cancelan los jobs y se limpia el evento.
+- Test de avisos de fallback: Bluetooth emite `playTransportFallback` una vez; Internet lo emite una vez; no se emite si no hubo fallback; ambos avisos se encolan sin cortar el anuncio local/de participante; el estado de texto se publica y se limpia al terminar.
 - Test de `SettingsStore`/ViewModel: guardar una preferencia antigua no rompe la carga; la UI no usa `TransportPreference`.
 - Verificación en emulador: Ajustes muestra la tarjeta informativa sin radios; con una sesión activa sin pares locales se abre Internet P2P con el código de oferta/QR visible; al conceder/denegar permisos se comporta según la cadena.
 - `./android/gradlew -p android :app:testDebugUnitTest` (o los tests específicos afectados) en verde.
@@ -128,4 +146,5 @@ Se elimina el selector de “transporte preferido” de Ajustes. El router del n
 - La cadena de intentos observada es Wi‑Fi Direct, Bluetooth y luego Internet P2P.
 - Si hay enlaces locales disponibles, no se genera automáticamente una oferta de Internet.
 - Si no hay enlaces locales tras 15 s, la pantalla Internet P2P se abre una vez con oferta lista para compartir.
+- Cada fallback a Bluetooth o Internet produce un aviso de voz y un aviso de texto localizado, sin interrumpir otros anuncios.
 - El comportamiento de Internet manual y los códigos existentes siguen funcionando.
