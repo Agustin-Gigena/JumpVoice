@@ -36,4 +36,8 @@
     <string name="error_random">No se pudo crear el grupo.</string>
     <string name="security_note">Los códigos de invitación se guardan cifrados en este dispositivo.</string>
     <string name="group_created">Grupo creado</string>
+    <string name="invite_qr_hint">Escaneá este QR para unirte</string>
+    <string name="scan_qr">Escanear QR</string>
+    <string name="scan_qr_prompt">Escaneá el QR de invitación</string>
+    <string name="camera_permission_needed">Se necesita permiso de cámara para escanear un QR.</string>
 </resources>

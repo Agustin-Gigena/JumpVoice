@@ -36,4 +36,8 @@
     <string name="error_random">Could not create the group.</string>
     <string name="security_note">Invite codes are stored encrypted on this device.</string>
     <string name="group_created">Group created</string>
+    <string name="invite_qr_hint">Scan this QR to join</string>
+    <string name="scan_qr">Scan QR</string>
+    <string name="scan_qr_prompt">Scan the invite QR</string>
+    <string name="camera_permission_needed">Camera permission is required to scan a QR.</string>
 </resources>

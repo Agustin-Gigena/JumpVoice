@@ -2,11 +2,18 @@
 
 package com.agustingigena.jumpvoice.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +49,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -48,6 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioPreset
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlin.math.roundToInt
 
 @Composable
@@ -135,6 +151,28 @@ private fun HomeScreen(
     val context = LocalContext.current
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     var joinCode by rememberSaveable { mutableStateOf("") }
+    val scanPrompt = stringResource(R.string.scan_qr_prompt)
+    val scannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { scanned -> viewModel.joinGroup(scanned) }
+    }
+    val launchScanner = {
+        scannerLauncher.launch(
+            ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt(scanPrompt)
+                .setBeepEnabled(false)
+                .setOrientationLocked(true),
+        )
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchScanner()
+        } else {
+            Toast.makeText(context, R.string.camera_permission_needed, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -192,6 +230,19 @@ private fun HomeScreen(
                             )
                         }
                         Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.invite_qr_hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        InviteQrCode(
+                            code = inviteCode,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .size(220.dp),
+                        )
+                        Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {
                                 clipboard?.setPrimaryClip(ClipData.newPlainText("JumpVoice", inviteCode))
@@ -241,6 +292,19 @@ private fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.join))
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        launchScanner()
+                    } else {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.scan_qr))
             }
 
             state.error?.let { error ->
@@ -344,6 +408,41 @@ private fun SettingsScreen(
             )
         }
     }
+}
+
+@Composable
+private fun InviteQrCode(
+    code: String,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap = remember(code) {
+        val size = 512
+        val matrix = QRCodeWriter().encode(
+            code,
+            BarcodeFormat.QR_CODE,
+            size,
+            size,
+            mapOf(EncodeHintType.MARGIN to 2),
+        )
+        val pixels = IntArray(size * size)
+        for (y in 0 until size) {
+            val rowOffset = y * size
+            for (x in 0 until size) {
+                pixels[rowOffset + x] = if (matrix.get(x, y)) {
+                    android.graphics.Color.BLACK
+                } else {
+                    android.graphics.Color.WHITE
+                }
+            }
+        }
+        Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    Image(
+        bitmap = bitmap,
+        contentDescription = stringResource(R.string.invite_code),
+        contentScale = ContentScale.Fit,
+        modifier = modifier.background(Color.White),
+    )
 }
 
 @Composable

@@ -78,7 +78,7 @@ git commit -m "feat(bindings): expose group invites through UniFFI"
 
 - [ ] **Paso 1: Configurar Gradle y recursos**
 
-Usar AGP 8.7.3, Kotlin 2.0.21 con plugin Compose, Gradle 8.11.1, `compileSdk`/`targetSdk` 35, `minSdk` 29, Compose BOM 2024.12.01, Activity Compose 1.9.3, Lifecycle 2.8.7, DataStore 1.1.1 y JNA 5.12.0 `@aar`. El manifiesto declara `MainActivity` exportada y label `@string/app_name`. Las strings están en `values/` (inglés) y `values-es/` (español).
+Usar AGP 8.7.3, Kotlin 2.0.21 con plugin Compose, Gradle 8.11.1, `compileSdk`/`targetSdk` 35, `minSdk` 29, Compose BOM 2024.12.01, Activity Compose 1.9.3, Lifecycle 2.8.7, DataStore 1.1.1, ZXing Android Embedded 4.3.0 y JNA 5.12.0 `@aar`. El manifiesto declara `MainActivity` exportada, label `@string/app_name`, permiso `CAMERA` y `uses-feature` de cámara no obligatoria. Las strings están en `values/` (inglés) y `values-es/` (español).
 
 - [ ] **Paso 2: Persistencia segura**
 
@@ -86,7 +86,7 @@ Usar AGP 8.7.3, Kotlin 2.0.21 con plugin Compose, Gradle 8.11.1, `compileSdk`/`t
 
 - [ ] **Paso 3: UI Compose y ViewModel**
 
-Onboarding pide nombre y preset. Inicio muestra estado, grupo activo (ID + invitación + copiar), crear grupo, unirse con código, salir y mensajes de error/éxito. Ajustes muestra nombre, preset y slider de búfer (5–100 ms). `JumpVoiceViewModel` ejecuta las llamadas UniFFI en `Dispatchers.IO`, persiste con `SettingsStore` y expone `StateFlow<AppState>`.
+Onboarding pide nombre y preset. Inicio muestra estado, grupo activo (ID + invitación + copiar + QR generado con ZXing), crear grupo, unirse con código o escaneando un QR, salir y mensajes de error/éxito. El botón «Escanear QR» pide permiso de cámara y abre el escáner de ZXing; el contenido leído se pasa a `parseInvite`. Ajustes muestra nombre, preset y slider de búfer (5–100 ms) y el botón atrás del sistema vuelve a Inicio. `JumpVoiceViewModel` ejecuta las llamadas UniFFI en `Dispatchers.IO`, persiste con `SettingsStore` y expone `StateFlow<AppState>`.
 
 - [ ] **Paso 4: Script de build**
 
@@ -115,7 +115,7 @@ Ejecutar `unzip -l android/app/build/outputs/apk/debug/app-debug.apk` y `apksign
 
 - [ ] **Paso 3: Instalar y probar en emulador API 35**
 
-Crear/arrancar un AVD `jumpvoice_api35` (imagen `system-images;android-35;google_apis;x86_64`), instalar con `adb install -r`, iniciar `com.agustingigena.jumpvoice/.MainActivity` y verificar: onboarding con nombre y preset; pantalla principal; crear grupo genera ID e invitación `jv1...` mediante el núcleo Rust; reiniciar la app conserva el grupo cifrado; no hay `FATAL EXCEPTION` en logcat. Capturar screenshots de onboarding, invitación creada y reinicio.
+Crear/arrancar un AVD `jumpvoice_api35` (imagen `system-images;android-35;google_apis;x86_64`), instalar con `adb install -r`, iniciar `com.agustingigena.jumpvoice/.MainActivity` y verificar: onboarding con nombre y preset; pantalla principal; crear grupo genera ID e invitación `jv1...` mediante el núcleo Rust; el QR se dibuja en pantalla y el botón «Escanear QR» está disponible; un código inválido muestra error; reiniciar la app conserva el grupo cifrado; no hay `FATAL EXCEPTION` en logcat. Capturar screenshots de onboarding, invitación con QR, error de invitación y reinicio.
 
 - [ ] **Paso 4: Commit de cierre (si se ajustó algo)**
 
@@ -123,4 +123,4 @@ Si la verificación requirió cambios, commitear solo los archivos corregidos co
 
 ## Cobertura del plan
 
-Este plan entrega el pipeline de bindings UniFFI y el primer APK debug funcional con onboarding, grupos/invitaciones del núcleo Rust, persistencia cifrada y ajustes básicos. La intercomunicación de audio, el routing mesh, los transportes locales/internet, el autoarranque, los anuncios/premium y el release descriptos en el spec se implementan en los planes 3–7.
+Este plan entrega el pipeline de bindings UniFFI y el primer APK debug funcional con onboarding, grupos/invitaciones del núcleo Rust, QR de invitación, escaneo de QR, persistencia cifrada y ajustes básicos. La intercomunicación de audio, el routing mesh, los transportes locales/internet, el autoarranque, los anuncios/premium y el release descriptos en el spec se implementan en los planes 3–7.
