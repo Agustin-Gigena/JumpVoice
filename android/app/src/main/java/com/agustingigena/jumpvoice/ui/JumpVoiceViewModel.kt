@@ -3,15 +3,20 @@ package com.agustingigena.jumpvoice.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.agustingigena.jumpvoice.JumpVoiceApplication
 import com.agustingigena.jumpvoice.R
-import com.agustingigena.jumpvoice.core.generateInvite
-import com.agustingigena.jumpvoice.core.parseInvite
 import com.agustingigena.jumpvoice.data.AudioPreset
 import com.agustingigena.jumpvoice.data.AudioSettings
 import com.agustingigena.jumpvoice.data.ChainSettings
 import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
-import com.agustingigena.jumpvoice.data.SettingsStore
 import com.agustingigena.jumpvoice.data.TransportPreference
+import com.agustingigena.jumpvoice.session.ArmResult
+import com.agustingigena.jumpvoice.session.AutoStartMode
+import com.agustingigena.jumpvoice.session.BluetoothTrigger
+import com.agustingigena.jumpvoice.session.Capability
+import com.agustingigena.jumpvoice.session.CapabilityState
+import com.agustingigena.jumpvoice.session.ConfirmResult
+import com.agustingigena.jumpvoice.session.SessionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,10 +37,19 @@ data class AppState(
     val notice: String? = null,
     val audioSettings: AudioSettings = AudioSettings(),
     val transportPreference: TransportPreference = TransportPreference.WIFI_DIRECT,
+    val session: SessionStatus = SessionStatus(),
+    val triggers: List<BluetoothTrigger> = emptyList(),
+    val bondedDevices: List<Pair<String, String>> = emptyList(),
+    val permissions: List<CapabilityState> = emptyList(),
+    val armMissingPermissions: List<String> = emptyList(),
+    val audioCaptureEnabled: Boolean = false,
+    val handsFreeArmed: Boolean = false,
+    val tapConfirmationAddress: String? = null,
 )
 
 class JumpVoiceViewModel(application: Application) : AndroidViewModel(application) {
-    private val store = SettingsStore(application)
+    private val container = (application as JumpVoiceApplication).container
+    private val store = container.settingsStore
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
@@ -57,15 +71,28 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
+        viewModelScope.launch {
+            container.sessionController.status.collect { status -> _state.update { it.copy(session = status) } }
+        }
+        viewModelScope.launch {
+            container.triggerRepository.triggers.collect { triggers -> _state.update { it.copy(triggers = triggers) } }
+        }
+        viewModelScope.launch {
+            container.triggerRepository.handsFreeArmed.collect { armed -> _state.update { it.copy(handsFreeArmed = armed) } }
+        }
+        viewModelScope.launch {
+            container.intentBus.pendingConfirmation.collect { address ->
+                _state.update { it.copy(tapConfirmationAddress = address) }
+            }
+        }
+        refreshPermissions()
     }
 
     fun completeOnboarding(name: String, preset: AudioPreset) {
         val trimmedName = name.trim()
         viewModelScope.launch {
             store.saveOnboarding(trimmedName, preset)
-            _state.update {
-                it.copy(onboarded = true, displayName = trimmedName, preset = preset)
-            }
+            _state.update { it.copy(onboarded = true, displayName = trimmedName, preset = preset) }
         }
     }
 
@@ -116,15 +143,91 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun clearMessages() {
-        _state.update { it.copy(error = null, notice = null) }
+    fun clearMessages() = _state.update { it.copy(error = null, notice = null) }
+
+    fun refreshPermissions() {
+        val states = Capability.entries.map { container.runtimePermissions.state(it) }
+        _state.update {
+            it.copy(
+                permissions = states,
+                armMissingPermissions = container.runtimePermissions.missingForArming(),
+                audioCaptureEnabled = states.firstOrNull { state -> state.capability == Capability.AUDIO_CAPTURE }?.enabled == true,
+            )
+        }
+    }
+
+    fun refreshBondedDevices() {
+        viewModelScope.launch {
+            val devices = withContext(Dispatchers.IO) { container.pairedDeviceSource.bondedDevices() }
+            _state.update { it.copy(bondedDevices = devices) }
+        }
+    }
+
+    fun armHandsFree() {
+        viewModelScope.launch {
+            when (val result = container.sessionController.armHandsFree()) {
+                ArmResult.Armed -> refreshPermissions()
+                is ArmResult.MissingPermissions -> {
+                    refreshPermissions()
+                    _state.update { it.copy(error = getApplication<Application>().getString(R.string.error_arm_permissions)) }
+                }
+            }
+        }
+    }
+
+    fun disarm() {
+        viewModelScope.launch { container.sessionController.disarm() }
+    }
+
+    fun startSession() {
+        viewModelScope.launch {
+            if (!container.sessionController.startManualSession()) {
+                _state.update { it.copy(error = getApplication<Application>().getString(R.string.error_session_start)) }
+            }
+        }
+    }
+
+    fun stopSession() {
+        viewModelScope.launch { container.sessionController.stopSession() }
+    }
+
+    fun toggleMute() {
+        viewModelScope.launch { container.sessionController.toggleMute() }
+    }
+
+    fun acceptPendingConfirmation() {
+        val address = _state.value.tapConfirmationAddress ?: return
+        if (!_state.value.audioCaptureEnabled) return
+        viewModelScope.launch {
+            when (container.sessionController.confirmTrigger(address)) {
+                ConfirmResult.STARTED -> container.intentBus.consumeConfirmation()
+                ConfirmResult.MISSING_MICROPHONE -> refreshPermissions()
+                ConfirmResult.TRIGGER_UNAVAILABLE -> {
+                    container.intentBus.consumeConfirmation()
+                    _state.update { it.copy(error = getApplication<Application>().getString(R.string.error_trigger_unavailable)) }
+                }
+            }
+        }
+    }
+
+    fun upsertTrigger(trigger: BluetoothTrigger) {
+        viewModelScope.launch {
+            container.triggerRepository.upsert(trigger)
+            if (trigger.enabled && trigger.autoStartMode == AutoStartMode.HANDS_FREE) {
+                armHandsFree()
+            }
+        }
+    }
+
+    fun removeTrigger(address: String) {
+        viewModelScope.launch { container.triggerRepository.remove(address) }
     }
 
     fun createGroup() {
         viewModelScope.launch {
             _state.update { it.copy(error = null, notice = null) }
             try {
-                val info = withContext(Dispatchers.IO) { generateInvite() }
+                val info = withContext(Dispatchers.IO) { com.agustingigena.jumpvoice.core.generateInvite() }
                 store.saveGroup(info.code, info.groupId)
                 _state.update {
                     it.copy(
@@ -145,16 +248,12 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             _state.update { it.copy(error = null, notice = null) }
             try {
-                val info = withContext(Dispatchers.IO) { parseInvite(code) }
+                val info = withContext(Dispatchers.IO) { com.agustingigena.jumpvoice.core.parseInvite(code) }
                 store.saveGroup(info.code, info.groupId)
-                _state.update {
-                    it.copy(groupId = info.groupId, inviteCode = info.code)
-                }
+                _state.update { it.copy(groupId = info.groupId, inviteCode = info.code) }
             } catch (_: Exception) {
                 _state.update {
-                    it.copy(
-                        error = getApplication<Application>().getString(R.string.error_invalid_invite),
-                    )
+                    it.copy(error = getApplication<Application>().getString(R.string.error_invalid_invite))
                 }
             }
         }

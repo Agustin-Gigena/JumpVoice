@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +73,18 @@ fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
     BackHandler(enabled = route != "home") {
         route = if (route == "advanced") "settings" else "home"
     }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { viewModel.refreshPermissions() }
+    val requestPermissions: (List<String>) -> Unit = { permissions ->
+        permissionLauncher.launch(permissions.distinct().toTypedArray())
+    }
+    LaunchedEffect(Unit) { viewModel.refreshPermissions() }
+    LaunchedEffect(state.tapConfirmationAddress, state.audioCaptureEnabled) {
+        if (state.tapConfirmationAddress != null && state.audioCaptureEnabled) {
+            viewModel.acceptPendingConfirmation()
+        }
+    }
 
     when {
         state.loading -> LoadingScreen()
@@ -81,13 +94,26 @@ fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
             viewModel = viewModel,
             onBack = { route = "home" },
             onOpenAdvanced = { route = "advanced" },
+            onOpenTriggers = { route = "triggers" },
+            onRequestPermissions = requestPermissions,
         )
         route == "advanced" -> AdvancedSettingsScreen(
             state = state,
             viewModel = viewModel,
             onBack = { route = "settings" },
         )
-        else -> HomeScreen(state, viewModel, onOpenSettings = { route = "settings" })
+        route == "triggers" -> TriggersScreen(
+            state = state,
+            viewModel = viewModel,
+            onBack = { route = "settings" },
+            onRequestPermissions = requestPermissions,
+        )
+        else -> HomeScreen(
+            state,
+            viewModel,
+            onOpenSettings = { route = "settings" },
+            onRequestPermissions = requestPermissions,
+        )
     }
 }
 
@@ -159,6 +185,7 @@ private fun HomeScreen(
     state: AppState,
     viewModel: JumpVoiceViewModel,
     onOpenSettings: () -> Unit,
+    onRequestPermissions: (List<String>) -> Unit,
 ) {
     val context = LocalContext.current
     val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -212,6 +239,18 @@ private fun HomeScreen(
                 ),
                 style = MaterialTheme.typography.titleMedium,
             )
+            Spacer(Modifier.height(12.dp))
+            SessionControls(
+                state = state,
+                onStart = viewModel::startSession,
+                onStop = viewModel::stopSession,
+                onToggleMute = viewModel::toggleMute,
+                onArm = viewModel::armHandsFree,
+                onDisarm = viewModel::disarm,
+                onRequestPermissions = onRequestPermissions,
+            )
+            Spacer(Modifier.height(12.dp))
+            PermissionsPanel(state.permissions, onRequestPermissions)
             Spacer(Modifier.height(12.dp))
 
             val inviteCode = state.inviteCode

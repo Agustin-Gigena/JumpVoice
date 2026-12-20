@@ -56,6 +56,8 @@ internal fun SettingsScreen(
     viewModel: JumpVoiceViewModel,
     onBack: () -> Unit,
     onOpenAdvanced: () -> Unit,
+    onOpenTriggers: () -> Unit,
+    onRequestPermissions: (List<String>) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -145,6 +147,15 @@ internal fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
             )
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(
+                onClick = onOpenTriggers,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.settings_triggers))
+            }
+            Spacer(Modifier.height(16.dp))
+            PermissionsPanel(state.permissions, onRequestPermissions)
             Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.security_note),
