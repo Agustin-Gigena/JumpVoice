@@ -1,0 +1,33 @@
+package com.agustingigena.jumpvoice.session
+
+import com.agustingigena.jumpvoice.data.AudioPreset
+import com.agustingigena.jumpvoice.data.AudioSettings
+
+interface LinkIo {
+    /** Returns false when the transport queue is full or the link is closed; the core applies backpressure. */
+    fun write(bytes: ByteArray): Boolean
+    fun close()
+}
+
+interface SessionCore {
+    val localNodeId: String
+    /** 16-byte rotating discovery tag for the given 5-minute epoch bucket. */
+    fun discoveryTag(epochBucket: Long): ByteArray
+    fun attachLink(kind: LinkKind, remoteHint: String?, io: LinkIo): Long
+    fun receive(linkId: Long, bytes: ByteArray)
+    fun detachLink(linkId: Long)
+    fun setMuted(muted: Boolean)
+    fun updateAudioSettings(settings: AudioSettings) = Unit
+    fun stop()
+}
+
+data class SessionStartConfig(
+    val inviteCode: String,
+    val displayName: String,
+    val preset: AudioPreset,
+    val bufferMs: Int,
+)
+
+interface SessionCoreFactory {
+    fun open(config: SessionStartConfig): SessionCore
+}
