@@ -9,7 +9,30 @@ permissions:
   contents: write
 
 jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      signing_ready: ${{ steps.check.outputs.signing_ready }}
+    steps:
+      - id: check
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          JUMPVOICE_KEYSTORE_PASSWORD: ${{ secrets.JUMPVOICE_KEYSTORE_PASSWORD }}
+          JUMPVOICE_KEY_ALIAS: ${{ secrets.JUMPVOICE_KEY_ALIAS }}
+          JUMPVOICE_KEY_PASSWORD: ${{ secrets.JUMPVOICE_KEY_PASSWORD }}
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_BANNER_UNIT_ID: ${{ vars.ADMOB_BANNER_UNIT_ID }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$JUMPVOICE_KEYSTORE_PASSWORD" ] && [ -n "$JUMPVOICE_KEY_ALIAS" ] && [ -n "$JUMPVOICE_KEY_PASSWORD" ] && [ -n "$ADMOB_APP_ID" ] && [ -n "$ADMOB_BANNER_UNIT_ID" ]; then
+            echo "signing_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signing_ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping signed release: configure Android signing secrets and AdMob variables first."
+          fi
+
   release:
+    needs: config
+    if: needs.config.outputs.signing_ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
