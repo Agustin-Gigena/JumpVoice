@@ -14,9 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       signing_ready: ${{ steps.check.outputs.signing_ready }}
+      play_ready: ${{ steps.check.outputs.play_ready }}
     steps:
       - id: check
         env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           JUMPVOICE_KEYSTORE_PASSWORD: ${{ secrets.JUMPVOICE_KEYSTORE_PASSWORD }}
           JUMPVOICE_KEY_ALIAS: ${{ secrets.JUMPVOICE_KEY_ALIAS }}
@@ -29,6 +31,12 @@ jobs:
           else
             echo "signing_ready=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Skipping signed release: configure Android signing secrets and APK_ADS_* secrets first."
+          fi
+          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "play_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "play_ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping Google Play upload: configure PLAY_SERVICE_ACCOUNT_JSON first."
           fi
 
   release:
@@ -102,6 +110,15 @@ jobs:
             This GitHub release APK is the free, ad-supported build distributed outside Google Play. Google Play Billing and premium purchase are only available in the Google Play version. The APK is licensed under the JumpVoice Source-Available License (see `LICENSE`).
 
             Donations are optional: https://github.com/sponsors/Agustin-Gigena
+      - name: Upload AAB to Google Play
+        if: needs.config.outputs.play_ready == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.agustingigena.jumpvoice
+          releaseFiles: dist/jumpvoice-${{ github.ref_name }}.aab
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
       - name: Remove decoded keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/jumpvoice-upload.jks"

@@ -4,12 +4,12 @@
 - **Paquete:** `com.agustingigena.jumpvoice`
 - **Repositorio:** `Agustin-Gigena/JumpVoice`
 - **Política de privacidad:** https://github.com/Agustin-Gigena/JumpVoice/blob/main/docs/release/privacidad.md
-- **Estado:** borrador de trabajo; todos los gates de la sección 6 deben completarse antes de enviar a producción.
+- **Estado:** borrador de trabajo; todos los gates de la sección 7 deben completarse antes de enviar a producción.
 - **Referencias:** `docs/release/spike-monetizacion.md`, `docs/release/licencia-politica.md`, `docs/release/checklist-v1.md`.
 
 ## 1. Identidad y listing
 
-- **Nombre:** JumpVoice (no usar “Mesh Intercom”; ver check de marca en la sección 6).
+- **Nombre:** JumpVoice (no usar “Mesh Intercom”; ver check de marca en la sección 7).
 - **Categoría sugerida:** Comunicación.
 - **Audiencia objetivo:** 13 años o más; no dirigida a niños.
 - **Sitio web / política de privacidad:** URL de GitHub indicada arriba; verificar que sea accesible sin login en ventana privada. Si Play rechaza la URL, publicar el mismo contenido en GitHub Pages y actualizar la URL antes de enviar.
@@ -90,9 +90,38 @@ Responder en Play Console según la definición vigente y verificar cada fila co
 2. Verificar en la build instalada desde Play: UMP en EEA, banner solo en Inicio inactivo, oculto en onboarding/permisos/sesión/premium, compra/restauración con cuenta de licenciatario y reembolso de prueba.
 3. No hacer clic en anuncios de producción durante las pruebas; usar dispositivos de prueba de AdMob o la pista con IDs de prueba cuando corresponda.
 4. Completar closed testing si la cuenta de Play lo exige antes de producción; registrar la fecha y cantidad de testers requerida en `docs/release/checklist-v1.md`.
-5. Promover a producción solo con todos los gates de la sección 6 aprobados.
+5. Promover a producción solo con todos los gates de la sección 7 aprobados.
 
-## 6. Gates bloqueantes de Play Store
+## 6. Publicación automática desde GitHub Actions
+
+El workflow `Release` puede subir el AAB firmado a Google Play automáticamente al crear un tag `v*` o al ejecutarlo manualmente con `workflow_dispatch`. Si el secreto no está configurado, el paso se omite y el resto del release sigue funcionando.
+
+### Configuración única en Google Cloud y Play Console
+
+1. En Play Console creá la app `com.agustingigena.jumpvoice`. La API de Play no crea la ficha de la app: la primera creación de la ficha se hace desde Play Console. Después sí se pueden subir versiones nuevas por API.
+2. En Play Console entrá a **Configuración → Acceso a la API** y vinculá un proyecto de Google Cloud. Habilitá **Google Play Android Developer API** en ese proyecto.
+3. Creá una **cuenta de servicio** en Google Cloud con una clave JSON nueva. Guardá el JSON fuera del repo.
+4. En Play Console, invitá el email de la cuenta de servicio en **Usuarios y permisos** y dale permisos para administrar releases de la app (como mínimo **Release manager**; **Admin** si la consola exige más permisos para la primera edición).
+5. Cargá el JSON crudo como secreto del repositorio:
+   ```bash
+   gh secret set PLAY_SERVICE_ACCOUNT_JSON < service-account.json
+   ```
+6. Opcionalmente elegí la pista y el estado del release con variables del repositorio:
+   ```bash
+   gh variable set PLAY_TRACK --body internal
+   gh variable set PLAY_RELEASE_STATUS --body draft
+   ```
+   - `PLAY_TRACK`: `internal` por defecto. Para pruebas cerradas usá el track que corresponda (`alpha` o el ID de track que muestre Play Console), y para producción `production`.
+   - `PLAY_RELEASE_STATUS`: `draft` por defecto (queda para revisar y enviar desde Play Console) o `completed` para enviarlo automáticamente.
+7. Para publicar la versión actual desde `main`, ejecutá el workflow manualmente:
+   ```bash
+   gh workflow run release.yml --ref main
+   ```
+   El workflow vuelve a compilar el AAB firmado y lo sube a la pista configurada. Si preferís no reconstruir, descargá el artefacto `jumpvoice-play-aab` de un run anterior y subilo manualmente desde Play Console.
+
+El secreto `PLAY_SERVICE_ACCOUNT_JSON` nunca se imprime en los logs ni se guarda en el repositorio. Si se filtra, revocá la clave JSON en Google Cloud y creá una nueva.
+
+## 7. Gates bloqueantes de Play Store
 
 - [ ] Revisión legal formal de `LICENSE`, `CLA.md` y política de marca/dominio `JumpVoice` aprobada y registrada en `docs/release/checklist-v1.md`.
 - [ ] URL de privacidad accesible públicamente sin login, con el contenido de `docs/release/privacidad.md` vigente.
