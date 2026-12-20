@@ -4,6 +4,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val debugAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+val debugBannerUnitId = "ca-app-pub-3940256099942544/9214589741"
+
+fun envOrProperty(name: String): String? =
+    System.getenv(name) ?: providers.gradleProperty(name).orNull
+
+val admobAppId = envOrProperty("ADMOB_APP_ID")
+val admobBannerUnitId = envOrProperty("ADMOB_BANNER_UNIT_ID")
+val releaseKeystorePath = System.getenv("JUMPVOICE_KEYSTORE_PATH")
+val releaseKeystorePassword = System.getenv("JUMPVOICE_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("JUMPVOICE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("JUMPVOICE_KEY_PASSWORD")
+
 android {
     namespace = "com.agustingigena.jumpvoice"
     compileSdk = 35
@@ -13,13 +26,39 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["admobAppId"] = debugAdmobAppId
+    }
+
+    signingConfigs {
+        if (!releaseKeystorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["admobAppId"] = debugAdmobAppId
+            buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$debugBannerUnitId\"")
+        }
         release {
             isMinifyEnabled = false
+            manifestPlaceholders["admobAppId"] = admobAppId ?: debugAdmobAppId
+            buildConfigField(
+                "String",
+                "ADMOB_BANNER_UNIT_ID",
+                "\"${admobBannerUnitId ?: debugBannerUnitId}\"",
+            )
+            val releaseSigning = signingConfigs.findByName("release")
+            if (releaseSigning != null) {
+                signingConfig = releaseSigning
+            }
         }
     }
 
@@ -34,6 +73,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -52,6 +92,9 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("net.java.dev.jna:jna:5.12.0@aar")
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.1.0")
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
@@ -64,4 +107,26 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+}
+
+tasks.register("verifyReleaseConfig") {
+    doLast {
+        val missing = buildList {
+            if (releaseKeystorePath.isNullOrBlank()) add("JUMPVOICE_KEYSTORE_PATH")
+            if (releaseKeystorePassword.isNullOrBlank()) add("JUMPVOICE_KEYSTORE_PASSWORD")
+            if (releaseKeyAlias.isNullOrBlank()) add("JUMPVOICE_KEY_ALIAS")
+            if (releaseKeyPassword.isNullOrBlank()) add("JUMPVOICE_KEY_PASSWORD")
+            if (admobAppId.isNullOrBlank() || admobAppId == debugAdmobAppId) add("ADMOB_APP_ID")
+            if (admobBannerUnitId.isNullOrBlank() || admobBannerUnitId == debugBannerUnitId) {
+                add("ADMOB_BANNER_UNIT_ID")
+            }
+        }
+        if (missing.isNotEmpty()) {
+            error("Missing or test-only release config: ${missing.joinToString()}")
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    dependsOn("verifyReleaseConfig")
 }

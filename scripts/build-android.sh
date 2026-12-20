@@ -22,9 +22,14 @@ if [ -z "${JAVA_HOME:-}" ]; then
   done
 fi
 
-GRADLE="${GRADLE:-/hdd/Linux/agigena/tools/gradle-8.11.1/bin/gradle}"
-if ! command -v "$GRADLE" >/dev/null 2>&1; then
-  GRADLE="$(command -v gradle)"
+GRADLE="${GRADLE:-$ROOT/android/gradlew}"
+if [ ! -x "$GRADLE" ]; then
+  for candidate in /hdd/Linux/agigena/tools/gradle-8.11.1/bin/gradle "$(command -v gradle 2>/dev/null || true)"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      GRADLE="$candidate"
+      break
+    fi
+  done
 fi
 
 mkdir -p android/app/src/main/jniLibs

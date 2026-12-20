@@ -8,3 +8,13 @@
 /android/**/build/
 /android/app/src/main/jniLibs/
 /android/app/src/main/java/com/agustingigena/jumpvoice/core/jumpvoice_bindings.kt
+
+# Release signing and artifacts (never commit)
+*.jks
+*.keystore
+keystore.properties
+android/keystore.properties
+android/app/release/
+dist/
+*.apk
+*.aab
