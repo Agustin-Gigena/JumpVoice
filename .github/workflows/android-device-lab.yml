@@ -1,0 +1,36 @@
+name: Android physical device lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        type: choice
+        options: [wi-fi-direct, ble, autostart-notification, autostart-handsfree, soak]
+        default: wi-fi-direct
+      soak_minutes:
+        type: string
+        default: '30'
+  schedule:
+    - cron: '0 3 * * *'
+
+jobs:
+  device-lab:
+    if: github.repository == 'Agustin-Gigena/JumpVoice' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, android-device-lab]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run physical device lab
+        env:
+          JV_TRIGGER_MAP: ${{ vars.JV_TRIGGER_MAP }}
+          SCENARIO: ${{ github.event.inputs.scenario || 'wi-fi-direct' }}
+          SOAK_MINUTES: ${{ github.event.inputs.soak_minutes || '30' }}
+        run: |
+          bash scripts/device-lab/run-device-lab.sh \
+            --scenario "$SCENARIO" \
+            --soak-minutes "$SOAK_MINUTES"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-lab-logs
+          path: artifacts/device-lab
