@@ -1,0 +1,129 @@
+# Guía de uso de JumpVoice
+
+[Volver al README](../../README.md) · [User Guide in English](../en/user-guide.md)
+
+JumpVoice es una app de intercomunicación grupal para Android 10 o superior. Conecta dispositivos mediante una mesh multi-salto por Wi-Fi Direct, Bluetooth o un enlace P2P por internet sin servidor, y admite intercomunicadores Bluetooth de moto para el audio y el inicio automático de la sesión.
+
+## Instalación
+
+1. Descargá el APK desde la sección **Releases** del repositorio de GitHub.
+2. Abrí el APK en el teléfono y permití la instalación desde ese origen si Android lo pide. El APK oficial es el publicado en este repositorio; las builds instaladas desde otros orígenes no reciben actualizaciones ni soporte de Play Billing.
+3. La primera vez que abrís la app, Android puede pedir permisos. JumpVoice solo solicita los necesarios para cada función (micrófono, notificaciones, dispositivos cercanos, ubicación en Android 10–12 y cámara para leer QR).
+
+![Pantalla de bienvenida](assets/user-guide/01-onboarding.png)
+
+## Primer inicio
+
+Elegí un nombre visible y un preset inicial de audio:
+
+- **Latencia** — menor demora y búfer de jitter más chico.
+- **Balanceado** — opción recomendada por defecto.
+- **Calidad** — más tolerancia a pérdidas, con algo más de demora.
+
+El preset se puede cambiar después en Ajustes. Todos los ajustes se guardan localmente en el dispositivo y los secretos de grupo se cifran con Android Keystore.
+
+## Crear o unirse a un grupo
+
+Desde la pantalla principal podés crear un grupo o unirte a uno.
+
+- **Crear grupo** genera un ID de grupo y un código de invitación (`jv1...`). La invitación también se dibuja como código QR.
+- **Copiar** copia el código de invitación. También podés mostrar el QR a otro teléfono.
+- **Unirse a un grupo** acepta el código pegado en el campo o escaneado con **Escanear QR**. El escáner usa la cámara trasera y queda en vertical.
+- **Salir del grupo** borra el grupo guardado de este dispositivo. **Nuevo grupo** reemplaza el grupo actual por una clave e invitación nuevas.
+
+![Pantalla principal con QR de invitación](assets/user-guide/02-home-group-qr.png)
+
+Compartí el QR o el código solo con las personas que querés en el grupo. Cualquiera que tenga la invitación puede unirse y descifrar el audio del grupo. Esta versión usa una clave de grupo sin forward secrecy; para sacar a un miembro hay que crear un grupo nuevo.
+
+## Iniciar una sesión de voz
+
+Usá los controles de sesión de la pantalla principal para iniciar, armar o detener una sesión.
+
+- **Iniciar sesión** abre el micrófono y se une al grupo activo. El audio full-duplex empieza en cuanto hay enlaces disponibles.
+- **Silenciar** deja de enviar tu micrófono mientras seguís escuchando a los demás.
+- **Detener sesión** cierra el audio, los enlaces y el servicio en primer plano.
+- El estado muestra el transporte activo y la conexión. JumpVoice admite 2–4 nodos en la v1 y reenvía el audio por varios saltos cuando no hay un enlace directo.
+- **Transporte preferido** en Ajustes elige qué enlace se intenta primero cuando hay varios disponibles: Wi-Fi Direct, Bluetooth o Internet P2P.
+
+Los enlaces locales usan grupos de Wi-Fi Direct y BLE L2CAP CoC. Se usa Bluetooth SCO cuando el dispositivo de comunicación seleccionado es un intercomunicador Bluetooth. JumpVoice no pasa al altavoz del teléfono durante una sesión: si el intercomunicador se desconecta o se pierde SCO, la sesión se detiene y el micrófono se silencia.
+
+### Internet P2P
+
+El transporte por internet no usa servidor ni relay TURN:
+
+1. Un participante crea una oferta de internet y muestra el código o QR de oferta.
+2. El otro participante escanea o ingresa la oferta y devuelve el código o QR de respuesta.
+3. El primero escanea o ingresa la respuesta. Los dos teléfonos se conectan directo por WebRTC/ICE con direcciones obtenidas por STUN.
+
+Si las redes impiden una ruta directa, JumpVoice informa el enlace de internet como no disponible en lugar de relayar audio por un servidor de terceros. Cuando los teléfonos están cerca, Wi-Fi Direct o Bluetooth local siguen disponibles.
+
+## Autoarranque por Bluetooth
+
+Ajustes → **Disparadores Bluetooth** permite elegir dispositivos emparejados, como un intercomunicador de moto, que inician o se unen a un grupo automáticamente.
+
+- Cada disparador se puede activar o desactivar y asociar al grupo guardado actual.
+- **Confirmación por notificación** es el modo por defecto: cuando se conecta el dispositivo Bluetooth elegido, JumpVoice publica una notificación. Tocarla inicia la sesión dentro de las restricciones de segundo plano de Android.
+- **Manos libres** es opcional: JumpVoice mantiene un servicio en primer plano armado para iniciar la sesión apenas se conecta el dispositivo configurado. Muestra una notificación permanente mientras está armado y consume más batería.
+- Después de reiniciar el teléfono, Android no permite que la app rearme sola el servicio de micrófono. Abrí JumpVoice una vez tras el reinicio para volver a armarlo; se muestra una notificación recordatoria.
+
+Cuando el intercomunicador configurado se desconecta, la sesión se detiene y el micrófono se silencia.
+
+## Ajustes de audio
+
+### Básicos
+
+![Pantalla de Ajustes](assets/user-guide/03-settings.png)
+
+- **Preset de audio** — Latencia, Balanceado o Calidad.
+- **Transporte preferido** — Wi-Fi Direct, Bluetooth o Internet P2P.
+- **Búfer del dispositivo** — 5–100 ms. Valores más bajos reducen la demora pero aumentan el riesgo de underruns.
+- **Ajustes avanzados** — abre las cadenas de micrófono/reproducción y la latencia extra.
+
+### Avanzados
+
+![Ajustes avanzados de audio](assets/user-guide/04-advanced-audio.png)
+
+La pantalla avanzada tiene pestañas separadas de **Micrófono** y **Reproducción**. Cada cadena respeta este orden fijo:
+
+1. Ganancia de entrada (−24 a +24 dB).
+2. Supresión de ruido (opcional).
+3. Puerta de ruido (umbral, ataque y liberación).
+4. Ecualizador paramétrico: activar/desactivar, añadir hasta seis bandas y ajustar frecuencia, ganancia y Q por banda.
+5. Compresor (umbral, relación, ataque, liberación y ganancia de compensación).
+6. Limitador (techo y liberación).
+
+También están disponibles:
+
+- **Latencia extra para calidad** — 0–200 ms. En 0 se busca la menor latencia posible; los valores altos agregan margen de jitter y FEC de Opus.
+- **Restaurar valores** — vuelve las cadenas de audio y la latencia extra a sus valores por defecto.
+- El **búfer del dispositivo** está en Ajustes básicos; al cambiarlo se reabre el stream de audio. El búfer de jitter es automático por fuente y no se expone.
+
+Los cambios se guardan en el dispositivo y se aplican a las sesiones de audio. El enlace SCO Bluetooth y el hardware determinan la latencia real de punta a punta; JumpVoice no promete un valor fijo en milisegundos.
+
+## Anuncios, premium y donaciones
+
+El APK gratuito muestra como máximo un banner compacto en la pantalla principal mientras no hay una sesión activa. El banner se oculta durante el onboarding, los flujos de permisos, las sesiones activas y para usuarios premium. No hay intersticiales, anuncios de vídeo ni pop-ups.
+
+**Premium** es una compra única no consumible (5 USD) mediante Google Play Billing que elimina todos los anuncios. Se restaura con la cuenta de Google Play y no requiere cuenta ni servidor de JumpVoice. Un APK instalado por sideload no puede usar Play Billing.
+
+Las donaciones opcionales están disponibles mediante GitHub Sponsors. Las donaciones no desbloquean funciones digitales y son independientes de la compra premium.
+
+## Solución de problemas
+
+| Síntoma | Qué revisar |
+| --- | --- |
+| El código de invitación no se acepta | El código debe empezar con `jv1` y corresponder a la misma versión de la app. Pegá el código completo o escaneá su QR. |
+| No aparece el enlace por internet | Los dos teléfonos necesitan una ruta ICE directa. Algunos NAT restrictivos la bloquean porque JumpVoice no tiene relay TURN. Probá Wi-Fi Direct/BLE local u otra red. |
+| No se oye el intercomunicador de moto | Confirmá que el intercomunicador esté emparejado como dispositivo de comunicación (HFP/SCO) y otorgá permiso de micrófono. La calidad de SCO depende del intercomunicador. |
+| La sesión se detiene al desconectarse el intercomunicador | Es intencional: JumpVoice no pasa al altavoz del teléfono. Reconectá el intercomunicador e iniciá de nuevo. |
+| El autoarranque no funciona tras reiniciar | Android exige que la app se muestre una vez para armar el servicio de micrófono en primer plano. Abrí JumpVoice y verificá el estado armado. |
+| El fabricante mata la sesión en segundo plano | Permití que JumpVoice funcione en segundo plano o desactivá la optimización de batería para la app. El comportamiento varía según el fabricante. |
+| Mucha latencia o underruns | Elegí el preset Latencia, bajá la latencia extra a 0 ms y aumentá el búfer del dispositivo solo si escuchás cortes. |
+
+## Límites de la versión 1
+
+- 2–4 nodos, audio grupal full-duplex, sin cuentas, chat, archivos ni ubicación.
+- Sin relay TURN; el internet P2P funciona solo cuando ICE encuentra una ruta directa.
+- Sin cancelación de eco acústico; para full-duplex usá auricular o intercomunicador Bluetooth.
+- La clave de grupo es secreta compartida sin forward secrecy; creá un grupo nuevo para quitar o rotar miembros.
+- El comportamiento real de las radios (Wi-Fi Direct, BLE L2CAP, SCO y autoarranque) debe validarse en teléfonos Android físicos; los emuladores no ejercitan esas radios.

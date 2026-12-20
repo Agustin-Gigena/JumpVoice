@@ -1,0 +1,87 @@
+JumpVoice Source-Available License
+
+Version 1.0 — Effective 2026-12-20
+
+Copyright (c) 2026 Agustin Gigena. All rights reserved.
+
+This repository and the software contained in it (the "Software") are made
+available under this source-available license. The Software is not open source
+software as defined by the Open Source Initiative. By accessing, viewing, or
+using the Software, you agree to be bound by this License.
+
+1. Definitions
+
+"Licensor" means Agustin Gigena, the copyright holder of the Software.
+"Official App" means an unmodified binary build of the Software distributed by
+the Licensor through the official GitHub repository releases or the official
+Google Play listing.
+"You" means any individual or legal entity accessing the Software.
+
+2. Limited Grant
+
+Subject to Your strict compliance with this License, the Licensor grants You a
+limited, non-exclusive, non-transferable, non-sublicensable, revocable license
+to: (a) view and read the source code of the Software; (b) download and use the
+Official App on devices You own or control for lawful, personal, or internal
+purposes; and (c) purchase premium features through the Official App.
+
+3. Restrictions
+
+You shall not, and shall not permit any person to: (a) copy, reproduce, modify,
+adapt, translate, or create derivative works of the source code; (b)
+redistribute, sublicense, publish, sell, lease, or otherwise make available the
+source code or any derivative work of it; (c) compile, build, publish,
+distribute, or make available any application or binary derived from the source
+code; (d) remove, disable, bypass, alter, or circumvent advertising, billing,
+licensing, or attribution features of the Official App; or (e) repackage,
+decompile, modify, or distribute modified versions of the Official App, except
+to the extent any such restriction is expressly prohibited by applicable law.
+
+4. Ownership and Third-Party Components
+
+The Licensor retains all right, title, and interest in and to the Software,
+including all copyrights and other intellectual property rights. This License
+does not transfer any ownership rights. Third-party components included in or
+used by the Software remain subject to their own licenses; this License grants
+no rights to third-party components beyond the rights granted by their
+respective owners.
+
+5. No Trademark License
+
+This License does not grant permission to use the names, trademarks, service
+marks, or logos of the Licensor, except as necessary for truthful reference to
+the Official App.
+
+6. Disclaimer of Warranty
+
+THE SOFTWARE AND THE OFFICIAL APP ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. THE
+LICENSOR DOES NOT WARRANT THAT THE SOFTWARE WILL BE UNINTERRUPTED, ERROR-FREE,
+OR FREE OF HARMFUL COMPONENTS.
+
+7. Limitation of Liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE
+LICENSOR BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR
+PUNITIVE DAMAGES, OR FOR ANY LOSS OF DATA, PROFITS, OR GOODWILL, ARISING OUT OF
+OR RELATED TO THE SOFTWARE, THE OFFICIAL APP, OR THIS LICENSE, EVEN IF ADVISED
+OF THE POSSIBILITY OF SUCH DAMAGES.
+
+8. Termination
+
+This License terminates automatically if You breach any of its terms. Upon
+termination, You must immediately stop using the Software and delete any copies
+of the Software and the Official App in Your possession or control. Sections 3
+through 10 survive termination.
+
+9. Changes
+
+The Licensor may publish a new version of this License for future releases. A
+new version does not retroactively change the terms applicable to a release
+already distributed under this version unless the Licensor states otherwise.
+
+10. Contact
+
+For licensing inquiries, contact the Licensor through
+https://github.com/Agustin-Gigena/JumpVoice/issues.
