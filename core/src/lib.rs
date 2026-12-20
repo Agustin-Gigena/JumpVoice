@@ -1,0 +1,7 @@
+#![forbid(unsafe_code)]
+#![deny(clippy::mem_forget)]
+
+pub mod ids;
+pub mod invite;
+
+pub const PROTOCOL_VERSION: u8 = 1;
