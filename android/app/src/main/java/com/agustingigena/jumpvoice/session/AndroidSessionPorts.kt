@@ -7,6 +7,13 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.Intent
 import android.location.LocationManager
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioSettings
 import com.agustingigena.jumpvoice.transport.ble.AndroidBleL2capFacade
 import com.agustingigena.jumpvoice.transport.ble.BleL2capTransport
@@ -18,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
+import java.util.Locale
 
 class AndroidServiceControl(private val context: Context) : ServiceControl {
     override val running: Boolean get() = SessionService.running
@@ -35,6 +43,113 @@ class AndroidServiceControl(private val context: Context) : ServiceControl {
             .setAction(action)
             .putExtra(SessionService.EXTRA_HANDS_FREE, handsFree)
         if (SessionService.running) context.startService(intent) else context.startForegroundService(intent)
+    }
+}
+
+class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsFailed = false
+    private var pendingText: String? = null
+    private var pendingFallback: Runnable? = null
+    private var toneGenerator: ToneGenerator? = null
+    private var toneRelease: Runnable? = null
+
+    init {
+        val engine = TextToSpeech(context.applicationContext) { status ->
+            mainHandler.post { onTtsInit(status) }
+        }
+        tts = engine
+    }
+
+    override fun playConnected(groupName: String) {
+        val name = groupName.trim().takeIf { it.isNotEmpty() }
+            ?: context.getString(R.string.default_group_name)
+        val text = context.getString(R.string.group_entered, name)
+        mainHandler.post { playOnMain(text) }
+    }
+
+    private fun playOnMain(text: String) {
+        when {
+            ttsReady -> speak(text)
+            ttsFailed -> playFallbackTone()
+            else -> {
+                pendingText = text
+                pendingFallback?.let { mainHandler.removeCallbacks(it) }
+                val fallback = Runnable {
+                    if (pendingText == text) {
+                        pendingText = null
+                        playFallbackTone()
+                    }
+                }
+                pendingFallback = fallback
+                mainHandler.postDelayed(fallback, TTS_INIT_FALLBACK_MS)
+            }
+        }
+    }
+
+    private fun onTtsInit(status: Int) {
+        pendingFallback?.let { mainHandler.removeCallbacks(it) }
+        pendingFallback = null
+        if (status == TextToSpeech.SUCCESS) {
+            val engine = tts
+            if (engine != null) {
+                val result = runCatching { engine.setLanguage(Locale.getDefault()) }
+                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                    result != TextToSpeech.LANG_NOT_SUPPORTED
+                if (!ttsReady) ttsFailed = true
+            } else {
+                ttsFailed = true
+            }
+        } else {
+            ttsFailed = true
+        }
+        val pending = pendingText
+        pendingText = null
+        if (pending != null) {
+            if (ttsReady) speak(pending) else playFallbackTone()
+        }
+    }
+
+    private fun speak(text: String) {
+        val params = Bundle().apply {
+            putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_VOICE_CALL)
+        }
+        val result = runCatching {
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, UTTERANCE_ID)
+        }.getOrNull()
+        if (result != TextToSpeech.SUCCESS) {
+            ttsFailed = true
+            playFallbackTone()
+        }
+    }
+
+    private fun playFallbackTone() {
+        runCatching {
+            toneRelease?.let { mainHandler.removeCallbacks(it) }
+            toneGenerator?.let { runCatching { it.release() } }
+            val generator = ToneGenerator(AudioManager.STREAM_VOICE_CALL, TONE_VOLUME)
+            toneGenerator = generator
+            generator.startTone(ToneGenerator.TONE_PROP_ACK, TONE_DURATION_MS)
+            val release = Runnable {
+                if (toneGenerator === generator) {
+                    runCatching { generator.release() }
+                    toneGenerator = null
+                }
+            }
+            toneRelease = release
+            mainHandler.postDelayed(release, TONE_RELEASE_DELAY_MS)
+        }
+    }
+
+    private companion object {
+        const val UTTERANCE_ID = "jumpvoice_connected"
+        const val TONE_VOLUME = 90
+        const val TONE_DURATION_MS = 500
+        const val TONE_RELEASE_DELAY_MS = 800L
+        const val TTS_INIT_FALLBACK_MS = 1_500L
     }
 }
 

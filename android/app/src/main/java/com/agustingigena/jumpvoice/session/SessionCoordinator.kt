@@ -27,6 +27,7 @@ class SessionCoordinator(
     private val notifications: NotificationSink,
     private val runtimePermissions: RuntimePermissions,
     private val transportFactory: TransportFactory,
+    private val audioCue: SessionAudioCue = SessionAudioCue {},
 ) : SessionController {
     private val machine = SessionStateMachine()
     private val mutex = Mutex()
@@ -273,6 +274,7 @@ class SessionCoordinator(
                 transportStates.entries.joinToString(",") { "${it.key.name}:${it.value.name}" },
         )
         serviceControl.showActive(handsFree = machine.state.armed)
+        audioCue.playConnected(group.groupName.orEmpty())
     }
 
     private fun failureDetails(

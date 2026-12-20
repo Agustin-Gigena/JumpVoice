@@ -98,11 +98,21 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             container.sessionController.status.collect { status ->
-                _state.update {
+                _state.update { current ->
                     if (status.phase == SessionPhase.ACTIVE) {
-                        it.copy(session = status)
+                        val enteredGroup = current.session.phase != SessionPhase.ACTIVE
+                        val groupName = current.groupName
+                            ?: getApplication<Application>().getString(R.string.default_group_name)
+                        current.copy(
+                            session = status,
+                            notice = if (enteredGroup) {
+                                getApplication<Application>().getString(R.string.group_entered, groupName)
+                            } else {
+                                current.notice
+                            },
+                        )
                     } else {
-                        it.copy(
+                        current.copy(
                             session = status,
                             internetOfferCode = null,
                             internetAnswerCode = null,

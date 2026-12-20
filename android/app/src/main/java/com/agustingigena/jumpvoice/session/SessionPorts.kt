@@ -39,6 +39,10 @@ interface ServiceControl {
     fun stop()
 }
 
+fun interface SessionAudioCue {
+    fun playConnected(groupName: String)
+}
+
 interface NotificationSink {
     fun postConfirmation(trigger: BluetoothTrigger)
     fun cancelConfirmation(address: String)

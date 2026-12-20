@@ -127,6 +127,7 @@ private class Fixture(scope: TestScope) {
     val notifications = FakeNotifications()
     val permissions = FakePermissions()
     val transports = FakeTransportFactory()
+    val cueEvents = mutableListOf<String>()
     val coordinator = SessionCoordinator(
         scope = scope,
         ioDispatcher = StandardTestDispatcher(scope.testScheduler),
@@ -141,6 +142,7 @@ private class Fixture(scope: TestScope) {
         notifications = notifications,
         runtimePermissions = permissions,
         transportFactory = transports,
+        audioCue = SessionAudioCue { groupName -> cueEvents += groupName },
     )
 
     fun addTrigger(trigger: BluetoothTrigger) = triggers.store.value.let { triggers.store.value = it + trigger }
@@ -177,6 +179,34 @@ class SessionCoordinatorTest {
         assertEquals(listOf("active:false"), f.service.events)
         assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
         assertEquals("g1", f.coordinator.status.value.activeGroupId)
+    }
+
+    @Test
+    fun sessionStartPlaysConnectedCueWithSavedGroupName() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+
+        assertTrue(f.coordinator.startManualSession())
+
+        assertEquals(listOf("Ruta Norte"), f.cueEvents)
+    }
+
+    @Test
+    fun handsFreeTriggerStartPlaysConnectedCueWithSavedGroupName() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        val trigger = BluetoothTrigger(
+            deviceAddress = "AA:BB:CC:DD:EE:01",
+            deviceName = "Haylou GT5",
+            autoStartMode = AutoStartMode.HANDS_FREE,
+        )
+        f.addTrigger(trigger)
+
+        assertEquals(Armed, f.coordinator.armHandsFree())
+        f.coordinator.onTriggerConnected(trigger.deviceAddress)
+
+        assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
+        assertEquals(listOf("Ruta Norte"), f.cueEvents)
     }
 
     @Test

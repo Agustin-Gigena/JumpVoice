@@ -14,12 +14,14 @@ import com.agustingigena.jumpvoice.session.AndroidPairedDeviceSource
 import com.agustingigena.jumpvoice.session.AndroidRuntimePermissions
 import com.agustingigena.jumpvoice.session.AndroidServiceControl
 import com.agustingigena.jumpvoice.session.AndroidTransportFactory
+import com.agustingigena.jumpvoice.session.AndroidSessionAudioCue
 import com.agustingigena.jumpvoice.session.AudioRoute
 import com.agustingigena.jumpvoice.session.AudioRouteFactory
 import com.agustingigena.jumpvoice.session.NotificationSink
 import com.agustingigena.jumpvoice.session.PairedDeviceSource
 import com.agustingigena.jumpvoice.session.RuntimePermissions
 import com.agustingigena.jumpvoice.session.ServiceControl
+import com.agustingigena.jumpvoice.session.SessionAudioCue
 import com.agustingigena.jumpvoice.session.SessionController
 import com.agustingigena.jumpvoice.session.SessionCoordinator
 import com.agustingigena.jumpvoice.session.SessionCoreFactory
@@ -48,6 +50,7 @@ open class AppContainer(
     open val serviceControl: ServiceControl by lazy { AndroidServiceControl(app) }
     open val notificationSink: NotificationSink by lazy { AndroidNotificationSink(app) }
     open val audioRoute: AudioRoute by lazy { AudioRouteFactory(AndroidAudioPlatform(app)).create() }
+    open val audioCue: SessionAudioCue by lazy { AndroidSessionAudioCue(app) }
     open val coreFactory: SessionCoreFactory by lazy { UniffiSessionCoreFactory() }
     open val pairedDeviceSource: PairedDeviceSource by lazy { AndroidPairedDeviceSource(app, runtimePermissions) }
     open val transportFactory: TransportFactory by lazy { AndroidTransportFactory(app, scope) }
@@ -105,6 +108,7 @@ open class AppContainer(
             notifications = notificationSink,
             runtimePermissions = runtimePermissions,
             transportFactory = transportFactory,
+            audioCue = audioCue,
         )
     }
 }
