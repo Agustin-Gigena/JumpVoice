@@ -43,11 +43,10 @@ impl VirtualNet {
         &mut self,
         engines: &mut [(&mut WebRtcEngine, SocketAddr)],
     ) -> Vec<(SocketAddr, LinkEvent)> {
-        let batch: Vec<_> = if self.reverse_order {
-            self.queue.drain(..).rev().collect()
-        } else {
-            self.queue.drain(..).collect()
-        };
+        let mut batch = std::mem::take(&mut self.queue);
+        if self.reverse_order {
+            batch.reverse();
+        }
         let mut events = Vec::new();
         for (source, destination, payload) in batch {
             for (engine, local) in engines.iter_mut() {
