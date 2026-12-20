@@ -1,5 +1,9 @@
 /target/
 /.superpowers/
 /android/.gradle/
+/android/.kotlin/
+/android/build/
 /android/local.properties
 /android/**/build/
+/android/app/src/main/jniLibs/
+/android/app/src/main/java/com/agustingigena/jumpvoice/core/jumpvoice_bindings.kt

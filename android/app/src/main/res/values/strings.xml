@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JumpVoice</string>
+    <string name="onboarding_title">Welcome to JumpVoice</string>
+    <string name="onboarding_subtitle">Group voice over a multi-hop mesh.</string>
+    <string name="display_name_label">Your name</string>
+    <string name="display_name_placeholder">Rider 1</string>
+    <string name="audio_preset_title">Audio preset</string>
+    <string name="preset_latency">Latency</string>
+    <string name="preset_latency_desc">Lowest delay</string>
+    <string name="preset_balanced">Balanced</string>
+    <string name="preset_balanced_desc">Recommended</string>
+    <string name="preset_quality">Quality</string>
+    <string name="preset_quality_desc">More stability</string>
+    <string name="continue_label">Continue</string>
+    <string name="save">Save</string>
+    <string name="status_idle">Ready</string>
+    <string name="status_group">Active group</string>
+    <string name="group_id">Group ID</string>
+    <string name="invite_code">Invite code</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="create_group">Create group</string>
+    <string name="new_group">New group</string>
+    <string name="join_group_title">Join a group</string>
+    <string name="join_code_label">Paste the invite code</string>
+    <string name="join">Join</string>
+    <string name="leave_group">Leave group</string>
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <string name="settings_title">Settings</string>
+    <string name="buffer_label">Device buffer (ms)</string>
+    <string name="buffer_value">%1$d ms</string>
+    <string name="display_name_section">Display name</string>
+    <string name="error_invalid_invite">That invite code is not valid.</string>
+    <string name="error_random">Could not create the group.</string>
+    <string name="security_note">Invite codes are stored encrypted on this device.</string>
+    <string name="group_created">Group created</string>
+</resources>

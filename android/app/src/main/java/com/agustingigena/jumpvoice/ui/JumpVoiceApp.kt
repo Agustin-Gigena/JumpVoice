@@ -1,0 +1,395 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.agustingigena.jumpvoice.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.agustingigena.jumpvoice.R
+import com.agustingigena.jumpvoice.data.AudioPreset
+import kotlin.math.roundToInt
+
+@Composable
+fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
+    val state by viewModel.state.collectAsState()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    when {
+        state.loading -> LoadingScreen()
+        !state.onboarded -> OnboardingScreen(state, viewModel)
+        showSettings -> SettingsScreen(state, viewModel, onBack = { showSettings = false })
+        else -> HomeScreen(state, viewModel, onOpenSettings = { showSettings = true })
+    }
+}
+
+@Composable
+private fun LoadingScreen() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun OnboardingScreen(state: AppState, viewModel: JumpVoiceViewModel) {
+    var name by rememberSaveable { mutableStateOf(state.displayName) }
+    var presetName by rememberSaveable { mutableStateOf(state.preset.name) }
+    val preset = AudioPreset.valueOf(presetName)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.onboarding_title),
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.onboarding_subtitle),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text(stringResource(R.string.display_name_label)) },
+            placeholder = { Text(stringResource(R.string.display_name_placeholder)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = stringResource(R.string.audio_preset_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(8.dp))
+        AudioPreset.entries.forEach { option ->
+            PresetOption(
+                preset = option,
+                selected = preset == option,
+                onClick = { presetName = option.name },
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = { viewModel.completeOnboarding(name, preset) },
+            enabled = name.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.continue_label))
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    state: AppState,
+    viewModel: JumpVoiceViewModel,
+    onOpenSettings: () -> Unit,
+) {
+    val context = LocalContext.current
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+    var joinCode by rememberSaveable { mutableStateOf("") }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    TextButton(onClick = onOpenSettings) {
+                        Text(stringResource(R.string.settings))
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    if (state.inviteCode != null) R.string.status_group else R.string.status_idle,
+                ),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(12.dp))
+
+            val inviteCode = state.inviteCode
+            val groupId = state.groupId
+            if (inviteCode != null && groupId != null) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.group_id),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = groupId,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.invite_code),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SelectionContainer {
+                            Text(
+                                text = inviteCode,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("JumpVoice", inviteCode))
+                                Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+                            }) {
+                                Text(stringResource(R.string.copy))
+                            }
+                            OutlinedButton(onClick = { viewModel.createGroup() }) {
+                                Text(stringResource(R.string.new_group))
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(onClick = { viewModel.leaveGroup() }) {
+                            Text(stringResource(R.string.leave_group))
+                        }
+                    }
+                }
+            } else {
+                Button(
+                    onClick = { viewModel.createGroup() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.create_group))
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = stringResource(R.string.join_group_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = joinCode,
+                onValueChange = {
+                    joinCode = it
+                    viewModel.clearMessages()
+                },
+                label = { Text(stringResource(R.string.join_code_label)) },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { viewModel.joinGroup(joinCode) },
+                enabled = joinCode.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.join))
+            }
+
+            state.error?.let { error ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = error,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            state.notice?.let { notice ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = notice,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = stringResource(R.string.security_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    state: AppState,
+    viewModel: JumpVoiceViewModel,
+    onBack: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings_title)) },
+                navigationIcon = {
+                    TextButton(onClick = onBack) {
+                        Text(stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.display_name_section),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = state.displayName,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                text = stringResource(R.string.audio_preset_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            AudioPreset.entries.forEach { option ->
+                PresetOption(
+                    preset = option,
+                    selected = state.preset == option,
+                    onClick = { viewModel.setPreset(option) },
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                text = stringResource(R.string.buffer_label),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            var bufferMs by remember(state.bufferMs) { mutableStateOf(state.bufferMs.toFloat()) }
+            Text(
+                text = stringResource(R.string.buffer_value, bufferMs.roundToInt()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Slider(
+                value = bufferMs,
+                onValueChange = { bufferMs = it },
+                onValueChangeFinished = { viewModel.setBufferMs(bufferMs.roundToInt()) },
+                valueRange = 5f..100f,
+            )
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = stringResource(R.string.security_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PresetOption(
+    preset: AudioPreset,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column {
+            Text(
+                text = presetTitle(preset),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = presetDescription(preset),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun presetTitle(preset: AudioPreset): String {
+    return stringResource(
+        when (preset) {
+            AudioPreset.LATENCY -> R.string.preset_latency
+            AudioPreset.BALANCED -> R.string.preset_balanced
+            AudioPreset.QUALITY -> R.string.preset_quality
+        },
+    )
+}
+
+@Composable
+private fun presetDescription(preset: AudioPreset): String {
+    return stringResource(
+        when (preset) {
+            AudioPreset.LATENCY -> R.string.preset_latency_desc
+            AudioPreset.BALANCED -> R.string.preset_balanced_desc
+            AudioPreset.QUALITY -> R.string.preset_quality_desc
+        },
+    )
+}

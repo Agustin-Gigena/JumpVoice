@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JumpVoice</string>
+    <string name="onboarding_title">Bienvenido a JumpVoice</string>
+    <string name="onboarding_subtitle">Voz grupal sobre una mesh multi-salto.</string>
+    <string name="display_name_label">Tu nombre</string>
+    <string name="display_name_placeholder">Moto 1</string>
+    <string name="audio_preset_title">Preset de audio</string>
+    <string name="preset_latency">Latencia</string>
+    <string name="preset_latency_desc">Mínima demora</string>
+    <string name="preset_balanced">Balanceado</string>
+    <string name="preset_balanced_desc">Recomendado</string>
+    <string name="preset_quality">Calidad</string>
+    <string name="preset_quality_desc">Más estabilidad</string>
+    <string name="continue_label">Continuar</string>
+    <string name="save">Guardar</string>
+    <string name="status_idle">Listo</string>
+    <string name="status_group">Grupo activo</string>
+    <string name="group_id">ID de grupo</string>
+    <string name="invite_code">Código de invitación</string>
+    <string name="copy">Copiar</string>
+    <string name="copied">Copiado</string>
+    <string name="create_group">Crear grupo</string>
+    <string name="new_group">Nuevo grupo</string>
+    <string name="join_group_title">Unirse a un grupo</string>
+    <string name="join_code_label">Pegá el código de invitación</string>
+    <string name="join">Unirse</string>
+    <string name="leave_group">Salir del grupo</string>
+    <string name="settings">Ajustes</string>
+    <string name="back">Volver</string>
+    <string name="settings_title">Ajustes</string>
+    <string name="buffer_label">Búfer del dispositivo (ms)</string>
+    <string name="buffer_value">%1$d ms</string>
+    <string name="display_name_section">Nombre visible</string>
+    <string name="error_invalid_invite">Ese código de invitación no es válido.</string>
+    <string name="error_random">No se pudo crear el grupo.</string>
+    <string name="security_note">Los códigos de invitación se guardan cifrados en este dispositivo.</string>
+    <string name="group_created">Grupo creado</string>
+</resources>

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+export ANDROID_HOME="${ANDROID_HOME:-/hdd/Linux/agigena/Android/Sdk}"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+if [ -z "${JAVA_HOME:-}" ]; then
+  for candidate in /hdd/Linux/agigena/tools/jdk-17*; do
+    if [ -x "$candidate/bin/javac" ]; then
+      export JAVA_HOME="$candidate"
+      export PATH="$JAVA_HOME/bin:$PATH"
+      break
+    fi
+  done
+fi
+
+GRADLE="${GRADLE:-/hdd/Linux/agigena/tools/gradle-8.11.1/bin/gradle}"
+if ! command -v "$GRADLE" >/dev/null 2>&1; then
+  GRADLE="$(command -v gradle)"
+fi
+
+mkdir -p android/app/src/main/jniLibs
+
+echo "[1/3] Building Rust native libraries for Android"
+cargo ndk -t arm64-v8a -t x86_64 \
+  -o android/app/src/main/jniLibs \
+  build -p jumpvoice-bindings --release
+
+echo "[2/3] Generating Kotlin bindings"
+cargo run -p jumpvoice-bindings --bin uniffi-bindgen -- generate \
+  --library target/aarch64-linux-android/release/libjumpvoice_bindings.so \
+  --language kotlin \
+  --out-dir android/app/src/main/java \
+  --no-format
+
+echo "[3/3] Building debug APK"
+cd android
+"$GRADLE" :app:assembleDebug
+
+echo "APK: $ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
