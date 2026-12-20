@@ -6,6 +6,11 @@ cd "$ROOT"
 
 export ANDROID_HOME="${ANDROID_HOME:-/hdd/Linux/agigena/Android/Sdk}"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
+if [ ! -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" ]; then
+  echo "Android NDK not found at $ANDROID_NDK_HOME" >&2
+  exit 1
+fi
 
 if [ -z "${JAVA_HOME:-}" ]; then
   for candidate in /hdd/Linux/agigena/tools/jdk-17*; do

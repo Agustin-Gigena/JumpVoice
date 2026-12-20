@@ -1,10 +1,13 @@
 uniffi::setup_scaffolding!();
 
+pub mod audio;
+
 use jumpvoice_core::invite::{Invite, InviteError};
 
 #[derive(Debug, uniffi::Error)]
 pub enum FfiError {
     InvalidInvite { reason: String },
+    Audio { reason: String },
     RandomFailure,
 }
 
@@ -12,6 +15,7 @@ impl std::fmt::Display for FfiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::InvalidInvite { reason } => write!(f, "invalid invite: {reason}"),
+            Self::Audio { reason } => write!(f, "audio error: {reason}"),
             Self::RandomFailure => write!(f, "random source failed"),
         }
     }

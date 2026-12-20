@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::mem_forget)]
 
+pub mod audio;
 pub mod frame;
 pub mod handshake;
 pub mod ids;
