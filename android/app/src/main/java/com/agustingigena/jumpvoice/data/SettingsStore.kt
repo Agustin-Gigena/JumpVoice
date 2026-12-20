@@ -26,6 +26,7 @@ data class StoredSettings(
     val inviteCode: String?,
     val audioSettings: AudioSettings,
     val transportPreference: TransportPreference,
+    val premiumOwned: Boolean = false,
 )
 
 class SettingsStore(
@@ -49,6 +50,7 @@ class SettingsStore(
             transportPreference = TransportPreference.fromStorage(
                 preferences[Keys.TRANSPORT_PREFERENCE],
             ),
+            premiumOwned = preferences[Keys.PREMIUM_OWNED] ?: false,
         )
     }
 
@@ -83,6 +85,10 @@ class SettingsStore(
 
     suspend fun setTransportPreference(preference: TransportPreference) {
         context.jumpVoiceDataStore.edit { it[Keys.TRANSPORT_PREFERENCE] = preference.name }
+    }
+
+    suspend fun setPremiumOwned(owned: Boolean) {
+        context.jumpVoiceDataStore.edit { it[Keys.PREMIUM_OWNED] = owned }
     }
 
     suspend fun saveGroup(inviteCode: String, groupId: String) {
@@ -185,6 +191,7 @@ class SettingsStore(
         val GROUP_ID = stringPreferencesKey("group_id")
         val EXTRA_LATENCY_MS = intPreferencesKey("audio_extra_latency_ms")
         val TRANSPORT_PREFERENCE = stringPreferencesKey("transport_preference")
+        val PREMIUM_OWNED = booleanPreferencesKey("premium_owned")
     }
 
     private companion object {

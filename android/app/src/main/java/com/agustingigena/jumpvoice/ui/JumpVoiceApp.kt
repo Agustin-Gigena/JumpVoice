@@ -58,8 +58,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.agustingigena.jumpvoice.BuildConfig
 import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioPreset
+import com.agustingigena.jumpvoice.monetization.AdScreenState
+import com.agustingigena.jumpvoice.monetization.MonetizationViewModel
+import com.agustingigena.jumpvoice.monetization.shouldRequestAdConsent
+import com.agustingigena.jumpvoice.monetization.shouldShowHomeBanner
+import com.agustingigena.jumpvoice.session.SessionPhase
+import com.agustingigena.jumpvoice.ui.monetization.HomeAdBanner
+import com.agustingigena.jumpvoice.ui.monetization.SupportScreen
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -67,19 +75,34 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
 @Composable
-fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
+fun JumpVoiceApp(
+    viewModel: JumpVoiceViewModel = viewModel(),
+    monetizationViewModel: MonetizationViewModel = viewModel(),
+    onRequestConsent: () -> Unit = {},
+    onBuyPremium: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsState()
+    val monetization by monetizationViewModel.state.collectAsState()
     var route by rememberSaveable { mutableStateOf("home") }
-    BackHandler(enabled = route != "home") {
-        route = when (route) {
-            "advanced", "triggers", "internet" -> "settings"
-            else -> "home"
+    var showSupport by rememberSaveable { mutableStateOf(false) }
+    var permissionsVisible by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = route != "home" || showSupport) {
+        when {
+            showSupport -> showSupport = false
+            else -> route = when (route) {
+                "advanced", "triggers", "internet" -> "settings"
+                else -> "home"
+            }
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { viewModel.refreshPermissions() }
+    ) {
+        permissionsVisible = false
+        viewModel.refreshPermissions()
+    }
     val requestPermissions: (List<String>) -> Unit = { permissions ->
+        permissionsVisible = true
         permissionLauncher.launch(permissions.distinct().toTypedArray())
     }
     LaunchedEffect(Unit) { viewModel.refreshPermissions() }
@@ -89,9 +112,38 @@ fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
         }
     }
 
+    val sessionActive = state.session.phase == SessionPhase.ACTIVE
+    val onboardingVisible = !state.loading && !state.onboarded
+    val homeVisible = !state.loading &&
+        state.onboarded &&
+        route == "home" &&
+        !showSupport &&
+        !sessionActive
+    val adState = AdScreenState(
+        homeVisible = homeVisible,
+        onboardingVisible = onboardingVisible,
+        permissionsVisible = permissionsVisible,
+        sessionActive = sessionActive,
+        premium = monetization.premium,
+        adsAllowedByConsent = monetization.adsAllowed,
+    )
+    val showBanner = shouldShowHomeBanner(adState)
+    LaunchedEffect(shouldRequestAdConsent(adState)) {
+        if (shouldRequestAdConsent(adState)) {
+            onRequestConsent()
+        }
+    }
+
     when {
         state.loading -> LoadingScreen()
         !state.onboarded -> OnboardingScreen(state, viewModel)
+        showSupport -> SupportScreen(
+            state = monetization,
+            onBack = { showSupport = false },
+            onBuy = onBuyPremium,
+            onRestore = monetizationViewModel::restorePremium,
+            onClearMessage = monetizationViewModel::clearMessage,
+        )
         route == "settings" -> SettingsScreen(
             state = state,
             viewModel = viewModel,
@@ -99,6 +151,7 @@ fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
             onOpenAdvanced = { route = "advanced" },
             onOpenTriggers = { route = "triggers" },
             onOpenInternet = { route = "internet" },
+            onOpenSupport = { showSupport = true },
             onRequestPermissions = requestPermissions,
         )
         route == "advanced" -> AdvancedSettingsScreen(
@@ -120,6 +173,7 @@ fun JumpVoiceApp(viewModel: JumpVoiceViewModel = viewModel()) {
         else -> HomeScreen(
             state,
             viewModel,
+            showBanner = showBanner,
             onOpenSettings = { route = "settings" },
             onRequestPermissions = requestPermissions,
         )
@@ -193,6 +247,7 @@ private fun OnboardingScreen(state: AppState, viewModel: JumpVoiceViewModel) {
 private fun HomeScreen(
     state: AppState,
     viewModel: JumpVoiceViewModel,
+    showBanner: Boolean,
     onOpenSettings: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
 ) {
@@ -233,6 +288,11 @@ private fun HomeScreen(
                     }
                 },
             )
+        },
+        bottomBar = {
+            if (showBanner) {
+                HomeAdBanner(adUnitId = BuildConfig.ADMOB_BANNER_UNIT_ID)
+            }
         },
     ) { innerPadding ->
         Column(

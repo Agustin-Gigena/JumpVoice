@@ -5,20 +5,33 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import com.agustingigena.jumpvoice.monetization.MonetizationViewModel
 import com.agustingigena.jumpvoice.ui.JumpVoiceApp
 import com.agustingigena.jumpvoice.ui.JumpVoiceTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val monetizationViewModel: MonetizationViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleIntent(intent)
         setContent {
             JumpVoiceTheme {
-                JumpVoiceApp()
+                JumpVoiceApp(
+                    monetizationViewModel = monetizationViewModel,
+                    onRequestConsent = { monetizationViewModel.requestConsent(this) },
+                    onBuyPremium = { monetizationViewModel.buyPremium(this) },
+                )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        monetizationViewModel.refreshEntitlement()
     }
 
     override fun onNewIntent(intent: Intent) {

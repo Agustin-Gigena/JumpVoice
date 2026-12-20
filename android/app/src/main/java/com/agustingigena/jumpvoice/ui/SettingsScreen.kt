@@ -58,6 +58,7 @@ internal fun SettingsScreen(
     onOpenAdvanced: () -> Unit,
     onOpenTriggers: () -> Unit,
     onOpenInternet: () -> Unit,
+    onOpenSupport: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
 ) {
     Scaffold(
@@ -170,6 +171,13 @@ internal fun SettingsScreen(
             )
             Spacer(Modifier.height(16.dp))
             PermissionsPanel(state.permissions, onRequestPermissions)
+            Spacer(Modifier.height(24.dp))
+            OutlinedButton(
+                onClick = onOpenSupport,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.support_entry))
+            }
             Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.security_note),
