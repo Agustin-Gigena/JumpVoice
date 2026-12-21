@@ -1,6 +1,5 @@
 package com.agustingigena.jumpvoice.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -8,7 +7,6 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -146,41 +144,6 @@ private val JumpVoiceShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp),
 )
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFFA50E7C),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFD7F3),
-    onPrimaryContainer = Color(0xFF3A002C),
-    secondary = Color(0xFF006F77),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFB8F6FA),
-    onSecondaryContainer = Color(0xFF002022),
-    tertiary = Color(0xFF5A3BB8),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFE6DCFF),
-    onTertiaryContainer = Color(0xFF1B0060),
-    background = Color(0xFFF3F3EF),
-    onBackground = Color(0xFF0A0A0C),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0A0A0C),
-    surfaceVariant = Color(0xFFE9E9E4),
-    onSurfaceVariant = Color(0xFF555560),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFAFAF7),
-    surfaceContainer = Color(0xFFF6F6F2),
-    surfaceContainerHigh = Color(0xFFF0F0EC),
-    surfaceContainerHighest = Color(0xFFFFFFFF),
-    outline = Color(0xFF8A8A96),
-    outlineVariant = Color(0xFFDADAD6),
-    inverseSurface = Color(0xFF111114),
-    inverseOnSurface = Color(0xFFF7F7F8),
-    inversePrimary = Color(0xFFF84FCC),
-    error = Color(0xFFB3261E),
-    onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-)
-
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFF84FCC),
     onPrimary = Color(0xFF1A0012),
@@ -219,7 +182,7 @@ private val DarkColors = darkColorScheme(
 @Composable
 fun JumpVoiceTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = DarkColors,
         typography = JumpVoiceTypography,
         shapes = JumpVoiceShapes,
     ) {

@@ -1,12 +1,14 @@
 # JumpVoice
 
+**English** · [Español](README.es.md)
+
 [![CI](https://github.com/Agustin-Gigena/JumpVoice/actions/workflows/ci.yml/badge.svg)](https://github.com/Agustin-Gigena/JumpVoice/actions/workflows/ci.yml)
 [![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/versions)
 [![License: source-available](https://img.shields.io/badge/license-source--available-orange)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Agustin-Gigena/JumpVoice)](https://github.com/Agustin-Gigena/JumpVoice/releases/latest)
 
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="JumpVoice" width="360">
+  <img src="docs/release/play-assets/feature-graphic-1024x500.png" alt="JumpVoice — Group voice over a multi-hop mesh" width="820">
 </p>
 
 **Group voice over a multi-hop mesh — no accounts, no app backend, no TURN.**
@@ -67,7 +69,7 @@ SwiftUI iOS app.
 
 ## Build from source
 
-Prerequisites: Rust 1.96+, `cargo-ndk`, Android SDK 35, NDK 27.2.12479018,
+Prerequisites: Rust 1.96+, `cargo-ndk`, Android SDK 36, NDK 27.2.12479018,
 JDK 17 and Gradle 8.11.1 (or the repository Gradle wrapper).
 
 ```bash
