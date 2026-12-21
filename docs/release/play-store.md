@@ -62,9 +62,9 @@ La app gratuita muestra como máximo un banner compacto en la pantalla de Inicio
 | `NEARBY_WIFI_DEVICES` (Android 13+) | Wi‑Fi Direct | Conexión con pares cercanos; sin ubicación. |
 | `POST_NOTIFICATIONS` (Android 13+) | Notificación de sesión y recordatorio de rearme | Servicio en primer plano y confirmación de disparadores. |
 | `INTERNET`, `ACCESS_NETWORK_STATE` | Internet P2P, anuncios y Play Billing | Transporte P2P directo, SDK de anuncios y compras; sin backend de JumpVoice. |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Modo manos libres opt-in | Servicio iniciado solo con la app visible, con notificación permanente; el modo por defecto es confirmación por notificación. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Sesión de voz activa y modo manos libres opt-in | `microphone` solo mientras el usuario tiene una sesión activa capturando audio; `connectedDevice` en modo manos libres armado o activo esperando/conectado al intercomunicador Bluetooth. Siempre con notificación permanente. |
 
-Completar en Play Console las declaraciones de servicio en primer plano y, si Play lo solicita, el vídeo de justificación. No declarar ubicación en segundo plano ni exenciones de batería privilegiadas.
+Completar en Play Console las declaraciones de servicio en primer plano y, si Play lo solicita, el vídeo de justificación. El video de demostración está en [`play-assets/foreground-service-demo.mp4`](play-assets/foreground-service-demo.mp4); subirlo como video no listado de YouTube o Google Drive y pegar el enlace en Play Console. No declarar ubicación en segundo plano ni exenciones de batería privilegiadas.
 
 ## 4. Borrador de Data Safety
 

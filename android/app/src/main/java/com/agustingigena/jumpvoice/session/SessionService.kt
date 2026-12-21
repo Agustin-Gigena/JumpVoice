@@ -29,8 +29,7 @@ class SessionService : Service() {
                 startForeground(
                     SessionNotifications.ID_FOREGROUND,
                     SessionNotifications.armed(this),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
                 )
             }
             ACTION_SHOW_ACTIVE -> {
