@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -44,9 +43,11 @@ private class FakeGroupProvider(var saved: SavedGroup? = SavedGroup("g1", "jv1.t
 
 private class FakeCore : SessionCore {
     override val localNodeId = "00000000000000000000000000000001"
+    var participantsValue: List<ParticipantInfo> = emptyList()
     val muted = mutableListOf<Boolean>()
     var stopped = false
     val linked = mutableListOf<Pair<LinkKind, String?>>()
+    override fun participants() = participantsValue
     override fun discoveryTag(epochBucket: Long) = ByteArray(16) { epochBucket.toByte() }
     override fun attachLink(kind: LinkKind, remoteHint: String?, io: LinkIo): Long {
         linked += kind to remoteHint
@@ -65,6 +66,13 @@ private class FakeCoreFactory : SessionCoreFactory {
         opened += config
         return core
     }
+}
+
+private class FakeAudioCue : SessionAudioCue {
+    val connected = mutableListOf<String>()
+    val participants = mutableListOf<String>()
+    override fun playConnected(groupName: String) { connected += groupName }
+    override fun playParticipantJoined(alias: String) { participants += alias }
 }
 
 private class FakeAudioRoute : AudioRoute {
@@ -136,9 +144,9 @@ private class Fixture(scope: TestScope, announceDelaySeconds: Int = 0) {
     val notifications = FakeNotifications()
     val permissions = FakePermissions()
     val transports = FakeTransportFactory()
-    val cueEvents = mutableListOf<String>()
+    val cue = FakeAudioCue()
     val coordinator = SessionCoordinator(
-        scope = scope,
+        scope = scope.backgroundScope,
         ioDispatcher = StandardTestDispatcher(scope.testScheduler),
         triggerRepository = triggers,
         groupProvider = groups,
@@ -156,7 +164,7 @@ private class Fixture(scope: TestScope, announceDelaySeconds: Int = 0) {
         notifications = notifications,
         runtimePermissions = permissions,
         transportFactory = transports,
-        audioCue = SessionAudioCue { groupName -> cueEvents += groupName },
+        audioCue = cue,
     )
 
     fun addTrigger(trigger: BluetoothTrigger) = triggers.store.value.let { triggers.store.value = it + trigger }
@@ -201,9 +209,9 @@ class SessionCoordinatorTest {
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
 
         assertTrue(f.coordinator.startManualSession())
-        advanceUntilIdle()
+        runCurrent()
 
-        assertEquals(listOf("Ruta Norte"), f.cueEvents)
+        assertEquals(listOf("Ruta Norte"), f.cue.connected)
     }
 
     @Test
@@ -214,11 +222,11 @@ class SessionCoordinatorTest {
         assertTrue(f.coordinator.startManualSession())
         advanceTimeBy(4_999L)
         runCurrent()
-        assertTrue(f.cueEvents.isEmpty())
+        assertTrue(f.cue.connected.isEmpty())
         advanceTimeBy(1L)
-        advanceUntilIdle()
+        runCurrent()
 
-        assertEquals(listOf("Ruta Norte"), f.cueEvents)
+        assertEquals(listOf("Ruta Norte"), f.cue.connected)
     }
 
     @Test
@@ -229,9 +237,9 @@ class SessionCoordinatorTest {
         assertTrue(f.coordinator.startManualSession())
         f.coordinator.stopSession()
         advanceTimeBy(6_000L)
-        advanceUntilIdle()
+        runCurrent()
 
-        assertTrue(f.cueEvents.isEmpty())
+        assertTrue(f.cue.connected.isEmpty())
     }
 
     @Test
@@ -247,10 +255,10 @@ class SessionCoordinatorTest {
 
         assertEquals(Armed, f.coordinator.armHandsFree())
         f.coordinator.onTriggerConnected(trigger.deviceAddress)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
-        assertEquals(listOf("Ruta Norte"), f.cueEvents)
+        assertEquals(listOf("Ruta Norte"), f.cue.connected)
         assertEquals(8_000L, f.audio.lastWaitForDeviceMs)
     }
 
@@ -448,6 +456,40 @@ class SessionCoordinatorTest {
         assertTrue(f.cores.opened.isEmpty())
         assertEquals(SessionPhase.ARMED, f.coordinator.status.value.phase)
         assertTrue(f.notifications.events.contains("stopped:${SessionEndReason.START_FAILED}"))
+    }
+
+    @Test
+    fun announcesRemoteParticipantOnceAfterNameGrace() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        assertTrue(f.coordinator.startManualSession())
+        f.cores.core.participantsValue = listOf(
+            ParticipantInfo("00000000000000000000000000000002", "Ana", false, false),
+        )
+        advanceTimeBy(2_000L)
+        f.cores.core.participantsValue = f.cores.core.participantsValue
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(listOf("Ana"), f.cue.participants)
+        advanceTimeBy(500L)
+        assertEquals(listOf("Ana"), f.cue.participants)
+    }
+
+    @Test
+    fun remoteParticipantIsNotShownWhenNoLongerConnected() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        assertTrue(f.coordinator.startManualSession())
+        f.cores.core.participantsValue = listOf(
+            ParticipantInfo("00000000000000000000000000000002", "Ana", false, false),
+        )
+        advanceTimeBy(100L)
+        runCurrent()
+        assertEquals(1, f.coordinator.status.value.participants.size)
+        f.cores.core.participantsValue = emptyList()
+        advanceTimeBy(100L)
+        runCurrent()
+        assertEquals(0, f.coordinator.status.value.participants.size)
     }
 
     @Test

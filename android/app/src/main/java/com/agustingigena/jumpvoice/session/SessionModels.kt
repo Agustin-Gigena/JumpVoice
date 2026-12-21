@@ -35,4 +35,5 @@ data class SessionStatus(
     val muted: Boolean = false,
     val pendingConfirmationAddress: String? = null,
     val transportStates: Map<LinkKind, TransportState> = emptyMap(),
+    val participants: List<ParticipantInfo> = emptyList(),
 )

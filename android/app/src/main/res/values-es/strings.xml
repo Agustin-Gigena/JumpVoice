@@ -54,6 +54,7 @@
     <string name="group_name_label">Nombre del grupo</string>
     <string name="group_name_dialog_title">Poné nombre al grupo</string>
     <string name="group_entered">Has ingresado al grupo \"%1$s\"</string>
+    <string name="participant_joined">%1$s se unió al grupo</string>
     <string name="invite_qr_hint">Escaneá este QR para unirte</string>
     <string name="advanced_settings">Ajustes avanzados</string>
     <string name="advanced_settings_desc">Ecualizador, efectos, compresor, latencia extra y aviso de conexión</string>

@@ -59,7 +59,7 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var ttsFailed = false
-    private var pendingText: String? = null
+    private val pendingTexts = ArrayDeque<String>()
     private var pendingFallback: Runnable? = null
     private var toneGenerator: ToneGenerator? = null
     private var toneRelease: Runnable? = null
@@ -77,19 +77,28 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
             ?: context.getString(R.string.default_group_name)
         val text = context.getString(R.string.group_entered, name)
         Log.i("JumpVoiceCue", "playConnected name=$name ttsReady=$ttsReady ttsFailed=$ttsFailed")
-        mainHandler.post { playOnMain(text) }
+        mainHandler.post { playOnMain(text, flush = true) }
     }
 
-    private fun playOnMain(text: String) {
+    override fun playParticipantJoined(alias: String) {
+        val name = alias.trim().takeIf { it.isNotEmpty() }
+            ?: context.getString(R.string.default_group_name)
+        val text = context.getString(R.string.participant_joined, name)
+        Log.i("JumpVoiceCue", "playParticipantJoined name=$name ttsReady=$ttsReady ttsFailed=$ttsFailed")
+        mainHandler.post { playOnMain(text, flush = false) }
+    }
+
+    private fun playOnMain(text: String, flush: Boolean) {
         when {
-            ttsReady -> speak(text)
+            ttsReady -> speak(text, flush)
             ttsFailed -> playFallbackTone()
             else -> {
-                pendingText = text
+                if (flush) pendingTexts.clear()
+                pendingTexts += text
                 pendingFallback?.let { mainHandler.removeCallbacks(it) }
                 val fallback = Runnable {
-                    if (pendingText == text) {
-                        pendingText = null
+                    if (pendingTexts.isNotEmpty()) {
+                        pendingTexts.clear()
                         playFallbackTone()
                     }
                 }
@@ -116,19 +125,24 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
         } else {
             ttsFailed = true
         }
-        val pending = pendingText
-        pendingText = null
-        if (pending != null) {
-            if (ttsReady) speak(pending) else playFallbackTone()
+        val pending = pendingTexts.toList()
+        pendingTexts.clear()
+        if (pending.isNotEmpty()) {
+            if (ttsReady) {
+                pending.forEachIndexed { index, text -> speak(text, flush = index == 0) }
+            } else {
+                playFallbackTone()
+            }
         }
     }
 
-    private fun speak(text: String) {
+    private fun speak(text: String, flush: Boolean) {
         val params = Bundle().apply {
             putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_VOICE_CALL)
         }
+        val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         val result = runCatching {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, UTTERANCE_ID)
+            tts?.speak(text, mode, params, UTTERANCE_ID)
         }.getOrNull()
         Log.i("JumpVoiceCue", "speak result=$result")
         if (result != TextToSpeech.SUCCESS) {

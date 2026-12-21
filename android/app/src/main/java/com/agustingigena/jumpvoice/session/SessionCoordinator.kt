@@ -40,6 +40,11 @@ class SessionCoordinator(
     private var activeCore: SessionCore? = null
     private var activeGroupId: String? = null
     private var announcementJob: Job? = null
+    private var participantPollJob: Job? = null
+    private var localAnnouncementPending = false
+    private val pendingParticipantAnnouncements = mutableListOf<String>()
+    private val announcedParticipants = mutableSetOf<String>()
+    private val participantGraceJobs = mutableMapOf<String, Job>()
     private val adapters = mutableListOf<TransportAdapter>()
     private val transportStates = mutableMapOf<LinkKind, TransportState>()
 
@@ -303,6 +308,7 @@ class SessionCoordinator(
                 transportStates.entries.joinToString(",") { "${it.key.name}:${it.value.name}" },
         )
         serviceControl.showActive(handsFree = machine.state.armed)
+        startParticipantPollingLocked()
         scheduleConnectionCue(
             group,
             preferences.audioSettings.connectionAnnounceDelaySeconds.coerceIn(
@@ -312,15 +318,69 @@ class SessionCoordinator(
         )
     }
 
+    private fun startParticipantPollingLocked() {
+        participantPollJob?.cancel()
+        participantPollJob = scope.launch {
+            while (true) {
+                val core = mutex.withLock { activeCore } ?: return@launch
+                val current = withContext(ioDispatcher) {
+                    runCatching { core.participants() }.getOrDefault(emptyList())
+                }
+                mutex.withLock {
+                    if (activeCore !== core) return@withLock
+                    val remoteIds = current.filterNot { it.isLocal }.map { it.nodeId }.toSet()
+                    announcedParticipants.retainAll(remoteIds)
+                    participantGraceJobs.keys.filterNot { it in remoteIds }.forEach { id ->
+                        participantGraceJobs.remove(id)?.cancel()
+                    }
+                    for (participant in current.filterNot { it.isLocal }) {
+                        if (participant.nodeId in announcedParticipants) continue
+                        if (participant.nodeId in participantGraceJobs) continue
+                        participantGraceJobs[participant.nodeId] = scope.launch {
+                            delay(PARTICIPANT_NAME_GRACE_MS)
+                            mutex.withLock {
+                                val latest = _status.value.participants.firstOrNull {
+                                    it.nodeId == participant.nodeId && !it.isLocal
+                                } ?: return@withLock
+                                if (participant.nodeId in announcedParticipants) return@withLock
+                                announcedParticipants += participant.nodeId
+                                val alias = latest.displayName.ifBlank { fallbackAlias(latest.nodeId) }
+                                queueParticipantAnnouncementLocked(alias)
+                            }
+                        }
+                    }
+                    _status.value = _status.value.copy(participants = current)
+                }
+                delay(PARTICIPANT_POLL_MS)
+            }
+        }
+    }
+
+    private fun fallbackAlias(nodeId: String): String =
+        "Node ${nodeId.take(4).uppercase()}"
+
+    private fun queueParticipantAnnouncementLocked(alias: String) {
+        if (localAnnouncementPending) {
+            pendingParticipantAnnouncements += alias
+        } else {
+            audioCue.playParticipantJoined(alias)
+        }
+    }
+
     private fun scheduleConnectionCue(group: SavedGroup, delaySeconds: Int) {
         announcementJob?.cancel()
+        localAnnouncementPending = true
         val groupName = group.groupName.orEmpty()
         val groupId = group.groupId
         announcementJob = scope.launch {
             if (delaySeconds > 0) delay(delaySeconds * 1_000L)
             mutex.withLock {
                 if (machine.state.active && activeGroupId == groupId) {
+                    localAnnouncementPending = false
                     audioCue.playConnected(groupName)
+                    val queued = pendingParticipantAnnouncements.toList()
+                    pendingParticipantAnnouncements.clear()
+                    queued.forEach { audioCue.playParticipantJoined(it) }
                 }
             }
         }
@@ -388,11 +448,20 @@ class SessionCoordinator(
 
     private companion object {
         const val TRIGGER_SCO_WAIT_MS = 8_000L
+        const val PARTICIPANT_POLL_MS = 100L
+        const val PARTICIPANT_NAME_GRACE_MS = 2_000L
     }
 
     private fun stopSessionLocked() {
         announcementJob?.cancel()
         announcementJob = null
+        participantPollJob?.cancel()
+        participantPollJob = null
+        participantGraceJobs.values.forEach { it.cancel() }
+        participantGraceJobs.clear()
+        announcedParticipants.clear()
+        pendingParticipantAnnouncements.clear()
+        localAnnouncementPending = false
         adapters.forEach { runCatching { it.stop() } }
         adapters.clear()
         activeCore?.let { runCatching { it.stop() } }
@@ -411,6 +480,11 @@ class SessionCoordinator(
             muted = machineState.muted,
             pendingConfirmationAddress = machineState.pendingConfirmationAddress,
             transportStates = transportStates.toMap(),
+            participants = if (machineState.phase == SessionPhase.ACTIVE) {
+                _status.value.participants
+            } else {
+                emptyList()
+            },
         )
     }
 }
