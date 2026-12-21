@@ -795,7 +795,7 @@ git commit -m "feat(bindings): expose connected participants and presence roster
 ### Tarea 4: Polling, avisos de ingreso y cola TTS en Android
 
 **Archivos:**
-- Modificar: `android/app/src/main/java/com/agustingigena/jumpvoice/session/SessionPorts.kt`, `SessionCoordinator.kt`, `AndroidSessionPorts.kt`, `SessionModels.kt`
+- Modificar: `android/app/src/main/java/com/agustingigena/jumpvoice/session/SessionPorts.kt`, `SessionCoordinator.kt`, `AndroidSessionPorts.kt`, `SessionModels.kt`, `android/app/src/main/res/values/strings.xml`, `android/app/src/main/res/values-es/strings.xml`
 - Test: `android/app/src/test/java/com/agustingigena/jumpvoice/session/SessionCoordinatorTest.kt`
 
 **Interfaces:**
@@ -854,15 +854,29 @@ fun remoteParticipantIsNotShownWhenNoLongerConnected() = runTest {
 Run: `./android/gradlew -p android :app:testDebugUnitTest --tests 'com.agustingigena.jumpvoice.session.SessionCoordinatorTest'`
 Expected: FAIL porque `ParticipantInfo`/`participants`/`playParticipantJoined` aún no existen.
 
+Al agregar el polling infinito, cambiar `Fixture` para crear el coordinador con `scope.backgroundScope` y conservar `ioDispatcher = StandardTestDispatcher(scope.testScheduler)` para que `runTest` no espere los jobs de polling al terminar.
+
 - [ ] **Paso 3: Implementar polling y anuncios**
 
-En `SessionPorts.kt` convertir `SessionAudioCue` en interfaz con métodos:
+En `SessionPorts.kt` mantener `fun interface SessionAudioCue` y agregar el método con default:
 
 ```kotlin
-interface SessionAudioCue {
+fun interface SessionAudioCue {
     fun playConnected(groupName: String)
     fun playParticipantJoined(alias: String) {}
 }
+```
+
+Agregar la string de ingreso antes de compilar `AndroidSessionPorts.kt`:
+
+```xml
+<!-- values/strings.xml -->
+<string name="participant_joined">%1$s joined the group</string>
+```
+
+```xml
+<!-- values-es/strings.xml -->
+<string name="participant_joined">%1$s se unió al grupo</string>
 ```
 
 En `SessionCoordinator.kt`: agregar `private var participantPollJob: Job? = null`, `private var localAnnouncementPending = false`, `private val pendingParticipantAnnouncements = mutableListOf<String>()`, `private val announcedParticipants = mutableSetOf<String>()`, `private val participantGraceJobs = mutableMapOf<String, Job>()`.
@@ -957,7 +971,7 @@ Expected: PASS.
 - [ ] **Paso 5: Commit**
 
 ```bash
-git add android/app/src/main/java/com/agustingigena/jumpvoice/session/SessionPorts.kt android/app/src/main/java/com/agustingigena/jumpvoice/session/SessionCoordinator.kt android/app/src/main/java/com/agustingigena/jumpvoice/session/AndroidSessionPorts.kt android/app/src/main/java/com/agustingigena/jumpvoice/session/SessionModels.kt android/app/src/test/java/com/agustingigena/jumpvoice/session/SessionCoordinatorTest.kt
+git add android/app/src/main/java/com/agustingigena/jumpvoice/session/SessionPorts.kt android/app/src/main/java/com/agustingigena/jumpvoice/session/SessionCoordinator.kt android/app/src/main/java/com/agustingigena/jumpvoice/session/AndroidSessionPorts.kt android/app/src/main/java/com/agustingigena/jumpvoice/session/SessionModels.kt android/app/src/main/res/values/strings.xml android/app/src/main/res/values-es/strings.xml android/app/src/test/java/com/agustingigena/jumpvoice/session/SessionCoordinatorTest.kt
 git commit -m "feat(android): poll participants and announce remote joins"
 ```
 
@@ -971,7 +985,7 @@ git commit -m "feat(android): poll participants and announce remote joins"
 
 **Interfaces:**
 - Consume: `ParticipantInfo`, `SessionStatus.participants`.
-- Produce: `ParticipantAvatars(participants, modifier)`, `participantInitials(name)`, `participantColorIndex(nodeId)`, strings `participant_speaking`, `speaking_label`, `local_fallback`, `node_fallback`, `participant_joined`.
+- Produce: `ParticipantAvatars(participants, modifier)`, `participantInitials(name)`, `participantColorIndex(nodeId)`, strings `participant_speaking`, `speaking_label`, `local_fallback`, `node_fallback`.
 
 - [ ] **Paso 1: Escribir el test de helpers puros**
 
@@ -1175,7 +1189,6 @@ Agregar strings:
 <string name="speaking_label">Speaking: %1$s</string>
 <string name="local_fallback">You</string>
 <string name="node_fallback">Node %1$s</string>
-<string name="participant_joined">%1$s joined the group</string>
 ```
 
 ```xml
@@ -1184,7 +1197,6 @@ Agregar strings:
 <string name="speaking_label">Hablando: %1$s</string>
 <string name="local_fallback">Vos</string>
 <string name="node_fallback">Nodo %1$s</string>
-<string name="participant_joined">%1$s se unió al grupo</string>
 ```
 
 - [ ] **Paso 4: Ejecutar tests y verificar en emulador**
