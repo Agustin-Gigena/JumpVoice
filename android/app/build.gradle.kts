@@ -20,13 +20,14 @@ val releaseKeyPassword = System.getenv("JUMPVOICE_KEY_PASSWORD")
 android {
     namespace = "com.agustingigena.jumpvoice"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.agustingigena.jumpvoice"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["admobAppId"] = debugAdmobAppId
     }
@@ -48,7 +49,14 @@ android {
             buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$debugBannerUnitId\"")
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            ndk {
+                debugSymbolLevel = "FULL"
+            }
             manifestPlaceholders["admobAppId"] = admobAppId ?: debugAdmobAppId
             buildConfigField(
                 "String",

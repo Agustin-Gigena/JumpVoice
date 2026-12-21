@@ -81,13 +81,17 @@ jobs:
         run: |
           bash scripts/build-android.sh
           cd android
-          ./gradlew :app:bundleRelease :app:assembleRelease
+          ./gradlew :app:bundleRelease :app:assembleRelease :app:mergeReleaseNativeDebugMetadata
       - name: Verify artifacts and generate checksum
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
           AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          MAPPING="android/app/build/outputs/mapping/release/mapping.txt"
+          SYMBOLS="android/app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
           test -f "$APK"
           test -f "$AAB"
+          test -f "$MAPPING"
+          test -f "$SYMBOLS"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
           mkdir -p dist
@@ -117,10 +121,12 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.agustingigena.jumpvoice
           releaseFiles: dist/jumpvoice-${{ github.ref_name }}.aab
-          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          tracks: ${{ vars.PLAY_TRACK || 'internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
           releaseName: ${{ github.ref_name }}
           whatsNewDirectory: docs/release/play-release-notes
+          mappingFile: android/app/build/outputs/mapping/release/mapping.txt
+          debugSymbols: android/app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
       - name: Remove decoded keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/jumpvoice-upload.jks"

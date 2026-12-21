@@ -161,7 +161,7 @@ El secreto `PLAY_SERVICE_ACCOUNT_JSON` nunca se imprime en los logs ni se guarda
 - [ ] Data Safety completado y coherente con el SDK de anuncios, UMP y Play Billing; declaración de “contiene anuncios” y compras marcadas.
 - [ ] Cuestionario de clasificación de contenido y audiencia 13+ completos; sin funciones de niños.
 - [ ] Declaraciones de permisos y servicios en primer plano completas; `RECORD_AUDIO`, BLE/Wi‑Fi Direct y notificaciones justificados.
-- [x] Requisito vigente de target API verificado el 2026-12-21: API 36 obligatoria desde el 31/08/2026; build 1.2.0 usa `compileSdk`/`targetSdk` 36 y Billing 8.0.0.
+- [x] Requisito vigente de target API verificado el 2026-12-21: API 36 obligatoria desde el 31/08/2026; build 1.2.1 usa `compileSdk`/`targetSdk` 36 y Billing 8.0.0.
 - [ ] Requisito vigente de closed testing para cuentas personales nuevas (12 testers opt-in continuos por 14 días) cumplido antes de pedir acceso a producción.
 - [ ] Icono 512×512, gráfico de funciones 1024×500 y capturas de teléfono 1080×2400 cargados en Play Console desde `docs/release/play-assets/`.
 - [ ] Play App Signing habilitado; AAB firmado por el workflow `Release` subido; APK de GitHub Releases verificado con `apksigner`; sin keystores ni secretos versionados.
