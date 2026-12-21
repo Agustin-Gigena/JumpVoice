@@ -78,6 +78,14 @@ private class UniffiSessionCore(
     override fun acceptInternetAnswer(answerCode: String) =
         session.acceptInternetAnswer(answerCode)
     override fun internetState(): String = session.internetState()
+    override fun connectedLinkKinds(): Set<LinkKind> =
+        session.authenticatedLinkKinds().mapNotNull { kind ->
+            when (kind) {
+                FfiLinkKind.WIFI_DIRECT -> LinkKind.WIFI_DIRECT
+                FfiLinkKind.BLE_L2CAP -> LinkKind.BLE_L2CAP
+                FfiLinkKind.INTERNET -> null
+            }
+        }.toSet()
 
     override fun updateAudioSettings(settings: AudioSettings) {
         session.updateAudioSettings(

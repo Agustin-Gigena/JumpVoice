@@ -137,6 +137,17 @@ impl Session {
         hex_bytes(inner.local.as_bytes())
     }
 
+    pub fn authenticated_link_kinds(&self) -> Vec<LinkKind> {
+        let inner = lock_inner(&self.shared);
+        let mut kinds = Vec::new();
+        for link in inner.links.values().filter(|link| link.authenticated) {
+            if !kinds.contains(&link.kind) {
+                kinds.push(link.kind);
+            }
+        }
+        kinds
+    }
+
     pub fn discovery_tag(&self, epoch_bucket: i64) -> Vec<u8> {
         let inner = lock_inner(&self.shared);
         let mut mac = match HmacSha256::new_from_slice(inner.invite.key.as_bytes()) {
