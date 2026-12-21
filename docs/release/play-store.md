@@ -4,7 +4,7 @@
 - **Paquete:** `com.agustingigena.jumpvoice`
 - **Repositorio:** `Agustin-Gigena/JumpVoice`
 - **Política de privacidad:** https://github.com/Agustin-Gigena/JumpVoice/blob/main/docs/release/privacidad.md
-- **Estado:** borrador de trabajo; todos los gates de la sección 7 deben completarse antes de enviar a producción.
+- **Estado:** preparado para primera publicación; todos los gates de la sección 7 deben completarse antes de enviar a producción.
 - **Referencias:** `docs/release/spike-monetizacion.md`, `docs/release/licencia-politica.md`, `docs/release/checklist-v1.md`.
 
 ## 1. Identidad y listing
@@ -12,7 +12,7 @@
 - **Nombre:** JumpVoice (no usar “Mesh Intercom”; ver check de marca en la sección 7).
 - **Categoría sugerida:** Comunicación.
 - **Audiencia objetivo:** 13 años o más; no dirigida a niños.
-- **Sitio web / política de privacidad:** URL de GitHub indicada arriba; verificar que sea accesible sin login en ventana privada. Si Play rechaza la URL, publicar el mismo contenido en GitHub Pages y actualizar la URL antes de enviar.
+- **Sitio web / política de privacidad:** URL de GitHub indicada arriba; verificar que sea accesible sin login en ventana privada. La app también abre esta URL desde **Ajustes → Apoyar a JumpVoice → Política de privacidad**. Si Play rechaza la URL, publicar el mismo contenido en GitHub Pages y actualizar la URL antes de enviar.
 - **Contacto de desarrollador:** el email público configurado en la cuenta de Play Console. No inventar un email en el repo.
 - **Anuncios:** declarar **“La app contiene anuncios”** (sí). No declarar compras dentro de la app como únicas: hay un producto de pago único; ambos aparecen en el formulario correspondiente.
 - **Acceso a la app:** no hay login ni cuentas; no se requiere instrucción especial de acceso.
@@ -46,6 +46,7 @@ La app gratuita muestra como máximo un banner compacto en la pantalla de Inicio
 ## 2. Producto de pago y política de billing
 
 - Producto no consumible: `jumpvoice_premium`, precio base US$5, precio localizado mostrado desde `ProductDetails.oneTimePurchaseOfferDetails.formattedPrice`.
+- Implementación actualizada a Play Billing Library 8.0.0 (`billing-ktx`), cumpliendo el requisito vigente de Google Play para apps nuevas y actualizaciones desde el 31/08/2026. La app compila con `compileSdk`/`targetSdk` 36 (Android 16), también exigido desde esa fecha.
 - La app solo usa Google Play Billing para premium. No hay enlace externo de compra para funciones digitales, ni cuenta/servidor de JumpVoice.
 - Restauración: `queryPurchasesAsync` sobre `INAPP` al iniciar, al reanudar y desde el botón “Restaurar compra”; reconocimiento con `acknowledgePurchase` si está pendiente.
 - APK sideload (GitHub Releases): no puede usar Play Billing; la UI muestra “Premium purchases require the Google Play version…” y un enlace a la ficha de Play, sin intentar cobrar.
@@ -75,14 +76,15 @@ Responder en Play Console según la definición vigente y verificar cada fila co
 | Ubicación | No | No | El permiso de ubicación solo existe en Android 10–12 para descubrimiento Wi‑Fi Direct; no se almacena ni se envía al desarrollador. |
 | Mensajes / audio | No | No | El audio de voz se transmite en tiempo real a los pares del grupo por la mesh/P2P, cifrado; no se almacena ni se envía a servidores del desarrollador. Confirmar definición de “recopilado” con la guía de Play al enviar. |
 | Información financiera | No | No | Google Play Billing procesa el pago; la app no recibe datos de tarjeta. |
-| Identificadores del dispositivo u otros IDs | Sí, mediante AdMob (verificar alcance exacto del SDK) | Sí, con Google para publicidad (verificar) | Declarar el tratamiento del SDK de anuncios y el consentimiento UMP; premium elimina anuncios. |
-| Actividad de la app / interacciones con anuncios | Verificar con la guía del SDK | Verificar | No hay analítica propia ni backend; declarar lo que el SDK de anuncios reporte. |
-| Diagnósticos / fallos | No por el desarrollador | No | Diagnósticos de sesión son locales; confirmar si el SDK de anuncios reporta diagnósticos. |
+| Identificadores del dispositivo u otros IDs | Sí, mediante Google Mobile Ads SDK | Sí, con Google | Incluye Advertising ID, app set ID e identificadores de cuenta cuando corresponda; fines de publicidad, analítica y prevención de fraude. |
+| Actividad de la app / interacciones | Sí, mediante Google Mobile Ads SDK | Sí, con Google | Incluye lanzamiento de app, toques e interacciones de producto; fines de publicidad, analítica y prevención de fraude. |
+| Diagnósticos / rendimiento | Sí, mediante Google Mobile Ads SDK | Sí, con Google | Incluye crash logs, tiempo de inicio, cuelgues y consumo de energía reportados por el SDK; no hay backend de JumpVoice. |
 | Compras | No por el desarrollador | No | Play Billing gestiona la compra; la app solo consulta el entitlement. |
 
 - **Cifrado en tránsito:** sí para el tráfico de anuncios/billing y para los frames de audio (DTLS de WebRTC + cifrado AEAD de grupo). No hay tráfico al desarrollador.
 - **Eliminación de datos:** no hay cuentas ni servidor; desinstalar borra los datos locales. Las compras se gestionan en Google Play.
 - **Solicitud de eliminación de cuenta:** no aplica; no hay creación de cuentas.
+- **Referencia oficial de AdMob:** https://developers.google.com/admob/android/privacy/play-data-disclosure (el SDK también puede describir IP address; declarar los tipos equivalentes que muestre Play Console).
 
 ## 5. Pruebas y pista de lanzamiento
 
@@ -93,6 +95,16 @@ Responder en Play Console según la definición vigente y verificar cada fila co
 5. Promover a producción solo con todos los gates de la sección 7 aprobados.
 
 ## 6. Publicación automática desde GitHub Actions
+
+### Asistente interactivo recomendado
+
+Desde la raíz del repo:
+
+```bash
+bash scripts/play-store-setup.sh
+```
+
+El asistente abre las URLs de Play Console, Google Cloud y AdMob, explica cada declaración, captura la ruta local de la clave de service account y configura `PLAY_SERVICE_ACCOUNT_JSON`, `PLAY_TRACK` y `PLAY_RELEASE_STATUS` en GitHub sin imprimir el JSON. Requiere `gh` autenticado (`gh auth status`).
 
 El workflow `Release` puede subir el AAB firmado a Google Play automáticamente al crear un tag `v*` o al ejecutarlo manualmente con `workflow_dispatch`. Si el secreto no está configurado, el paso se omite y el resto del release sigue funcionando.
 
@@ -121,6 +133,18 @@ El workflow `Release` puede subir el AAB firmado a Google Play automáticamente 
 
 El secreto `PLAY_SERVICE_ACCOUNT_JSON` nunca se imprime en los logs ni se guarda en el repositorio. Si se filtra, revocá la clave JSON en Google Cloud y creá una nueva.
 
+### Flujo recomendado desde cero
+
+1. Crear la app en Play Console (`JumpVoice`, idioma predeterminado inglés de EE. UU., gratis) y completar la ficha con `docs/release/play-store.md` y `docs/release/play-assets/`.
+2. Completar **App content**: política de privacidad, anuncios = Sí, acceso sin login, audiencia 13+, clasificación de contenido y Data safety.
+3. Crear **Monetize with Play → Products → One-time products** con Product ID `jumpvoice_premium` y precio base USD 5.00; activar y configurar license testers.
+4. En AdMob, verificar los IDs de producción y publicar los mensajes UMP (European regulations y US state regulations si corresponde).
+5. Crear la service account de Google Cloud, habilitar Google Play Android Developer API e invitarla en Play Console con permisos de release (Admin o Release manager).
+6. Configurar el secreto `PLAY_SERVICE_ACCOUNT_JSON` y las variables `PLAY_TRACK=internal`, `PLAY_RELEASE_STATUS=completed`; ejecutar `gh workflow run release.yml --ref main`.
+7. Probar la build de la pista interna (anuncio, compra de prueba, restauración y APK sideload sin Play Billing).
+8. Para cuentas personales creadas después del 13/11/2023: crear closed testing con al menos **12 testers opt-in continuos durante 14 días**, luego **Apply for production** en el Dashboard. La revisión puede tardar hasta ~7 días.
+9. Recién con acceso a producción aprobado, crear el release en Production y usar `PLAY_TRACK=production` para futuras subidas por API.
+
 ## 7. Gates bloqueantes de Play Store
 
 - [ ] Revisión legal formal de `LICENSE`, `CLA.md` y política de marca/dominio `JumpVoice` aprobada y registrada en `docs/release/checklist-v1.md`.
@@ -131,8 +155,8 @@ El secreto `PLAY_SERVICE_ACCOUNT_JSON` nunca se imprime en los logs ni se guarda
 - [ ] Data Safety completado y coherente con el SDK de anuncios, UMP y Play Billing; declaración de “contiene anuncios” y compras marcadas.
 - [ ] Cuestionario de clasificación de contenido y audiencia 13+ completos; sin funciones de niños.
 - [ ] Declaraciones de permisos y servicios en primer plano completas; `RECORD_AUDIO`, BLE/Wi‑Fi Direct y notificaciones justificados.
-- [ ] Requisito vigente de target API de Play verificado; si Play exige un target mayor que 35, actualizar `compileSdk`/`targetSdk` y repetir CI antes de enviar.
-- [ ] Requisito vigente de closed testing para cuentas nuevas verificado y cumplido, si aplica.
-- [ ] Icono 512×512, gráfico de funciones 1024×500 y capturas de teléfono cargados en Play Console.
+- [x] Requisito vigente de target API verificado el 2026-12-21: API 36 obligatoria desde el 31/08/2026; build 1.2.0 usa `compileSdk`/`targetSdk` 36 y Billing 8.0.0.
+- [ ] Requisito vigente de closed testing para cuentas personales nuevas (12 testers opt-in continuos por 14 días) cumplido antes de pedir acceso a producción.
+- [ ] Icono 512×512, gráfico de funciones 1024×500 y capturas de teléfono 1080×2400 cargados en Play Console desde `docs/release/play-assets/`.
 - [ ] Play App Signing habilitado; AAB firmado por el workflow `Release` subido; APK de GitHub Releases verificado con `apksigner`; sin keystores ni secretos versionados.
 - [ ] Revisión de la ficha en inglés y español sin afirmar que el proyecto es open source ni usar el nombre “Mesh Intercom”.
