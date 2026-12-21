@@ -11,6 +11,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.agustingigena.jumpvoice.JumpVoiceApplication
 import com.agustingigena.jumpvoice.R
+import com.agustingigena.jumpvoice.data.ErrorReportConsent
 import com.agustingigena.jumpvoice.data.TriggerRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,6 +131,7 @@ class SessionAndroidComponentsTest {
     fun sessionFailureNotificationIncludesRedactedDeveloperReportAction() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         app.container = TestContainer(app)
+        app.container.errorReportConsentStore.set(ErrorReportConsent.GRANTED)
         DiagnosticLog.clear()
         DiagnosticLog.record("test diagnostic event")
         val failure = SessionFailure(
@@ -161,6 +163,33 @@ class SessionAndroidComponentsTest {
         assertFalse(body.contains("AA:BB:CC:DD:EE:01"))
         assertFalse(body.contains("0123456789abcdef0123456789abcdef"))
         assertFalse(body.contains("jv1."))
+    }
+
+    @Test
+    fun sessionFailurePromptsConsentAndWaitsForGrantBeforeAttachingReportAction() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        app.container = TestContainer(app)
+        val store = app.container.errorReportConsentStore
+        store.set(ErrorReportConsent.UNSET)
+        val failure = SessionFailure(category = "session_start_failed", message = "core open failed")
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val reportTitle = context.getString(R.string.action_report_error)
+
+        app.container.notificationSink.postSessionFailure(SessionEndReason.START_FAILED, failure)
+        val pending = manager.activeNotifications.firstOrNull { it.id == SessionNotifications.ID_STOPPED }
+        assertNotNull(pending)
+        assertTrue(pending!!.notification.actions?.none { it.title.toString() == reportTitle } != false)
+        assertTrue(store.hasPendingPrompt())
+
+        store.set(ErrorReportConsent.DENIED)
+        app.container.notificationSink.postSessionFailure(SessionEndReason.START_FAILED, failure)
+        val denied = manager.activeNotifications.firstOrNull { it.id == SessionNotifications.ID_STOPPED }
+        assertTrue(denied!!.notification.actions?.none { it.title.toString() == reportTitle } != false)
+
+        store.set(ErrorReportConsent.GRANTED)
+        app.container.notificationSink.postSessionFailure(SessionEndReason.START_FAILED, failure)
+        val granted = manager.activeNotifications.firstOrNull { it.id == SessionNotifications.ID_STOPPED }
+        assertTrue(granted!!.notification.actions?.any { it.title.toString() == reportTitle } == true)
     }
 
     @Test

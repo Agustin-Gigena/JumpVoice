@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.agustingigena.jumpvoice.AppContainer
 import com.agustingigena.jumpvoice.JumpVoiceApplication
 import com.agustingigena.jumpvoice.R
+import com.agustingigena.jumpvoice.data.ErrorReportConsent
 import com.agustingigena.jumpvoice.data.TriggerRepository
 import com.agustingigena.jumpvoice.session.ArmResult
 import com.agustingigena.jumpvoice.session.AutoStartMode
@@ -298,6 +299,31 @@ class JumpVoiceViewModelTest {
         assertEquals(null, viewModel.state.value.transportNotice)
         assertFalse(viewModel.state.value.openInternetP2p)
         assertEquals(null, viewModel.state.value.internetOfferCode)
+    }
+
+    @Test
+    fun errorReportConsentPromptIsPersistedAndCanBeDeclined() = runTest {
+        val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
+        val controller = UiFakeController()
+        app.container = UiTestContainer(app, controller, UiFakeTriggers(), UiFakePermissions())
+        val store = app.container.errorReportConsentStore
+        store.set(ErrorReportConsent.UNSET)
+        store.markPromptPending()
+
+        val viewModel = JumpVoiceViewModel(app)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.errorConsentPromptPending)
+
+        viewModel.setErrorReportConsent(ErrorReportConsent.DENIED)
+        advanceUntilIdle()
+        assertEquals(ErrorReportConsent.DENIED, viewModel.state.value.errorReportConsent)
+        assertFalse(viewModel.state.value.errorConsentPromptPending)
+        assertEquals(ErrorReportConsent.DENIED, store.consent)
+
+        val reopened = JumpVoiceViewModel(app)
+        advanceUntilIdle()
+        assertEquals(ErrorReportConsent.DENIED, reopened.state.value.errorReportConsent)
+        assertFalse(reopened.state.value.errorConsentPromptPending)
     }
 
     @Test

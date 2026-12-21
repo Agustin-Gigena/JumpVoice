@@ -9,6 +9,7 @@ import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioPreset
 import com.agustingigena.jumpvoice.data.AudioSettings
 import com.agustingigena.jumpvoice.data.ChainSettings
+import com.agustingigena.jumpvoice.data.ErrorReportConsent
 import com.agustingigena.jumpvoice.data.GroupInviteCodec
 import com.agustingigena.jumpvoice.data.MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS
 import com.agustingigena.jumpvoice.data.SavedGroup
@@ -44,6 +45,8 @@ data class AppState(
     val groupName: String? = null,
     val groupHistory: List<SavedGroup> = emptyList(),
     val error: String? = null,
+    val errorReportConsent: ErrorReportConsent = ErrorReportConsent.UNSET,
+    val errorConsentPromptPending: Boolean = false,
     val notice: String? = null,
     val transportNotice: String? = null,
     val openInternetP2p: Boolean = false,
@@ -74,11 +77,18 @@ data class AppState(
 class JumpVoiceViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as JumpVoiceApplication).container
     private val store = container.settingsStore
+    private val consentStore = container.errorReportConsentStore
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
     private var downloadedUpdateFile: java.io.File? = null
 
     init {
+        _state.update {
+            it.copy(
+                errorReportConsent = consentStore.consent,
+                errorConsentPromptPending = consentStore.hasPendingPrompt(),
+            )
+        }
         viewModelScope.launch {
             store.settings.collect { stored ->
                 _state.update {
@@ -297,7 +307,26 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun clearMessages() = _state.update { it.copy(error = null, notice = null) }
+     fun clearMessages() = _state.update { it.copy(error = null, notice = null) }
+
+    fun setErrorReportConsent(consent: ErrorReportConsent) {
+        consentStore.set(consent)
+        _state.update {
+            it.copy(
+                errorReportConsent = consent,
+                errorConsentPromptPending = false,
+            )
+        }
+    }
+
+    fun refreshErrorConsentPrompt() {
+        _state.update {
+            it.copy(
+                errorReportConsent = consentStore.consent,
+                errorConsentPromptPending = consentStore.hasPendingPrompt(),
+            )
+        }
+    }
 
     fun refreshPermissions() {
         val states = Capability.entries.map { container.runtimePermissions.state(it) }

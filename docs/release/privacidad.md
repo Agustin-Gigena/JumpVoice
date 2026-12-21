@@ -1,6 +1,6 @@
 # Política de Privacidad de JumpVoice
 
-- **Fecha de vigencia:** 2026-12-20
+- **Fecha de vigencia:** 2026-12-21
 - **Paquete Android:** `com.agustingigena.jumpvoice`
 - **Responsable:** Agustin Gigena (JumpVoice)
 - **Contacto de privacidad:** https://github.com/Agustin-Gigena/JumpVoice/issues
@@ -22,6 +22,19 @@ invitación cifrado con Android Keystore), disparadores Bluetooth configurados,
 diagnósticos locales y una caché del estado de premium. Esta información no se
 sube a servidores de JumpVoice y se elimina al desinstalar la app. `allowBackup`
 está desactivado en el manifiesto.
+
+### Reportes anónimos de errores
+
+La app no envía diagnósticos automáticamente. La primera vez que ocurre un error,
+JumpVoice pregunta si querés compartir información técnica anónima para ayudar a
+mejorar la aplicación. Si aceptás, la app prepara un reporte con versión de la app,
+modelo del dispositivo, versión de Android, permisos, detalles técnicos de la
+sesión y diagnósticos recientes, y lo abre como issue de GitHub para que vos lo
+envíes. El reporte no incluye tu nombre, audio, cuenta, códigos de invitación, IDs
+de grupo ni direcciones Bluetooth: esos valores se redactan automáticamente. Si
+rechazás la opción, no se comparte nada y la decisión queda guardada; podés
+cambiarla en **Ajustes → Compartir diagnósticos anónimos**. GitHub procesa el issue
+según su propia política de privacidad.
 
 ## 3. Micrófono, audio y sesiones de voz
 

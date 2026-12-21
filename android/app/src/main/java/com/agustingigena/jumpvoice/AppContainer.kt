@@ -4,6 +4,7 @@ import android.app.Application
 import com.agustingigena.jumpvoice.core.generateInvite
 import com.agustingigena.jumpvoice.data.DataStoreTriggerRepository
 import com.agustingigena.jumpvoice.data.DefaultGroupProvider
+import com.agustingigena.jumpvoice.data.ErrorReportConsentStore
 import com.agustingigena.jumpvoice.data.GroupProvider
 import com.agustingigena.jumpvoice.data.SavedGroup
 import com.agustingigena.jumpvoice.data.SettingsStore
@@ -47,10 +48,13 @@ open class AppContainer(
     val intentBus = SessionIntentBus()
 
     open val settingsStore: SettingsStore by lazy { SettingsStore(app) }
+    open val errorReportConsentStore: ErrorReportConsentStore by lazy { ErrorReportConsentStore(app) }
     open val triggerRepository: TriggerRepository by lazy { DataStoreTriggerRepository.create(app) }
     open val runtimePermissions: RuntimePermissions by lazy { AndroidRuntimePermissions(app) }
     open val serviceControl: ServiceControl by lazy { AndroidServiceControl(app) }
-    open val notificationSink: NotificationSink by lazy { AndroidNotificationSink(app) }
+    open val notificationSink: NotificationSink by lazy {
+        AndroidNotificationSink(app, errorReportConsentStore)
+    }
     open val audioRoute: AudioRoute by lazy { AudioRouteFactory(AndroidAudioPlatform(app)).create() }
     open val audioCue: SessionAudioCue by lazy { AndroidSessionAudioCue(app) }
     open val pairingSignalClient: PairingSignalClient by lazy { NtfyPairingSignalClient() }

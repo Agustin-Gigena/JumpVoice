@@ -17,6 +17,8 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioSettings
+import com.agustingigena.jumpvoice.data.ErrorReportConsent
+import com.agustingigena.jumpvoice.data.ErrorReportConsentStore
 import com.agustingigena.jumpvoice.transport.ble.AndroidBleL2capFacade
 import com.agustingigena.jumpvoice.transport.ble.BleL2capTransport
 import com.agustingigena.jumpvoice.transport.wifi.AndroidP2pSocketFactory
@@ -189,7 +191,10 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
     }
 }
 
-class AndroidNotificationSink(private val context: Context) : NotificationSink {
+class AndroidNotificationSink(
+    private val context: Context,
+    private val consentStore: ErrorReportConsentStore = ErrorReportConsentStore(context),
+) : NotificationSink {
     private val manager = context.getSystemService(android.app.NotificationManager::class.java)
 
     override fun postConfirmation(trigger: BluetoothTrigger) {
@@ -225,7 +230,13 @@ class AndroidNotificationSink(private val context: Context) : NotificationSink {
                 "message=${SessionErrorReport.redact(failure.message)} " +
                 "details=${failure.details.mapValues { SessionErrorReport.redact(it.value) }}",
         )
-        val reportUrl = SessionErrorReport.buildIssueUrl(context, failure)
+        val consent = consentStore.consent
+        if (consent == ErrorReportConsent.UNSET) consentStore.markPromptPending()
+        val reportUrl = if (consent == ErrorReportConsent.GRANTED) {
+            SessionErrorReport.buildIssueUrl(context, failure)
+        } else {
+            null
+        }
         manager.notify(
             SessionNotifications.ID_STOPPED,
             SessionNotifications.sessionStopped(context, reason, reportUrl),

@@ -123,6 +123,8 @@ Optional donations are available through GitHub Sponsors. Donations do not unloc
 
 The **Support JumpVoice** screen also links to the privacy policy, which explains how device data, ads and purchases are handled.
 
+The first time an error occurs, JumpVoice asks whether you want to share anonymous technical error information. You can decline; the choice is stored on the device and can be changed later under **Settings → Share anonymous diagnostics**.
+
 ## Troubleshooting
 
 | Symptom | What to check |

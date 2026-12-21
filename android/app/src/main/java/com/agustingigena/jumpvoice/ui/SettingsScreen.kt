@@ -39,6 +39,7 @@ import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioPreset
 import com.agustingigena.jumpvoice.data.ChainSettings
 import com.agustingigena.jumpvoice.data.EqBand
+import com.agustingigena.jumpvoice.data.ErrorReportConsent
 import com.agustingigena.jumpvoice.data.MAX_DEVICE_BUFFER_MS
 import com.agustingigena.jumpvoice.data.MAX_EQ_BANDS
 import com.agustingigena.jumpvoice.data.MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS
@@ -253,8 +254,36 @@ internal fun SettingsScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            PermissionsPanel(state.permissions, onRequestPermissions)
+            Spacer(Modifier.height(24.dp))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                 Row(
+                     modifier = Modifier.padding(16.dp),
+                     verticalAlignment = Alignment.CenterVertically,
+                 ) {
+                     Column(modifier = Modifier.weight(1f)) {
+                         Text(
+                             text = stringResource(R.string.settings_error_reports_title),
+                             style = MaterialTheme.typography.titleMedium,
+                         )
+                         Spacer(Modifier.height(4.dp))
+                         Text(
+                             text = stringResource(R.string.settings_error_reports_desc),
+                             style = MaterialTheme.typography.bodySmall,
+                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                         )
+                     }
+                     Switch(
+                         checked = state.errorReportConsent == ErrorReportConsent.GRANTED,
+                         onCheckedChange = { enabled ->
+                             viewModel.setErrorReportConsent(
+                                 if (enabled) ErrorReportConsent.GRANTED else ErrorReportConsent.DENIED,
+                             )
+                         },
+                     )
+                 }
+             }
+             Spacer(Modifier.height(20.dp))
+             PermissionsPanel(state.permissions, onRequestPermissions)
             Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.security_note),

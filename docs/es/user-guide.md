@@ -123,6 +123,8 @@ Las donaciones opcionales están disponibles mediante GitHub Sponsors. Las donac
 
 La pantalla **Apoyar a JumpVoice** también enlaza la política de privacidad, que explica cómo se tratan los datos del dispositivo, los anuncios y las compras.
 
+La primera vez que ocurre un error, JumpVoice pregunta si querés compartir información técnica anónima del error. Podés rechazarlo; la decisión queda guardada en el dispositivo y se puede cambiar después en **Ajustes → Compartir diagnósticos anónimos**.
+
 ## Solución de problemas
 
 | Síntoma | Qué revisar |

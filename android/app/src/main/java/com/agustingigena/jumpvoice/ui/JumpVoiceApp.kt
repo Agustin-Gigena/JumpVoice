@@ -9,8 +9,10 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,20 +69,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.agustingigena.jumpvoice.BuildConfig
 import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.AudioPreset
+import com.agustingigena.jumpvoice.data.ErrorReportConsent
 import com.agustingigena.jumpvoice.data.GroupInviteCodec
 import com.agustingigena.jumpvoice.monetization.AdScreenState
 import com.agustingigena.jumpvoice.monetization.MonetizationViewModel
 import com.agustingigena.jumpvoice.monetization.shouldRequestAdConsent
 import com.agustingigena.jumpvoice.monetization.shouldShowHomeBanner
+import com.agustingigena.jumpvoice.session.SessionErrorReport
+import com.agustingigena.jumpvoice.session.SessionFailure
 import com.agustingigena.jumpvoice.session.SessionPhase
 import com.agustingigena.jumpvoice.ui.monetization.HomeAdBanner
 import com.agustingigena.jumpvoice.ui.monetization.SupportScreen
@@ -98,6 +107,15 @@ fun JumpVoiceApp(
 ) {
     val state by viewModel.state.collectAsState()
     val monetization by monetizationViewModel.state.collectAsState()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshErrorConsentPrompt()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var route by rememberSaveable { mutableStateOf("home") }
     var showSupport by rememberSaveable { mutableStateOf(false) }
     var permissionsVisible by rememberSaveable { mutableStateOf(false) }
@@ -241,6 +259,48 @@ fun JumpVoiceApp(
             dismissButton = {
                 TextButton(onClick = { dismissedUpdateTag = update.tag }) {
                     Text(stringResource(R.string.update_later))
+                }
+            },
+        )
+    }
+    val showErrorConsent = state.errorReportConsent == ErrorReportConsent.UNSET &&
+        (state.error != null || state.errorConsentPromptPending)
+    if (showErrorConsent) {
+        AlertDialog(
+            onDismissRequest = {
+                viewModel.setErrorReportConsent(ErrorReportConsent.DENIED)
+            },
+            title = { Text(stringResource(R.string.error_consent_title)) },
+            text = { Text(stringResource(R.string.error_consent_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val message = state.error
+                        viewModel.setErrorReportConsent(ErrorReportConsent.GRANTED)
+                        if (message != null) {
+                            val url = SessionErrorReport.buildIssueUrl(
+                                context,
+                                SessionFailure(category = "ui_error", message = message),
+                            )
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.error_consent_share))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.setErrorReportConsent(ErrorReportConsent.DENIED)
+                    },
+                ) {
+                    Text(stringResource(R.string.error_consent_decline))
                 }
             },
         )
