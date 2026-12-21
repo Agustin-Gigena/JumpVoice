@@ -572,6 +572,7 @@ impl InnerSession {
                     }
                 }
             }
+            FrameKind::Presence => {}
             FrameKind::Audio => {
                 if let ForwardDecision::Deliver {
                     forward_ttl,

@@ -56,6 +56,7 @@ pub struct AudioRuntime {
     device_failed: Arc<AtomicBool>,
     device_info: Option<DeviceStreamInfo>,
     speaking: Arc<Mutex<SpeakingTracker>>,
+    origin: Instant,
 }
 
 impl AudioRuntime {
@@ -76,6 +77,7 @@ impl AudioRuntime {
             device_failed: Arc::new(AtomicBool::new(false)),
             device_info: None,
             speaking: Arc::new(Mutex::new(SpeakingTracker::default())),
+            origin: Instant::now(),
         })
     }
 
@@ -118,6 +120,7 @@ impl AudioRuntime {
             primed: worker_primed,
             stop: worker_stop,
             stats: worker_stats,
+            origin: self.origin,
         };
         let handle = thread::Builder::new()
             .name("jumpvoice-audio".to_string())
@@ -255,17 +258,21 @@ impl AudioRuntime {
         self.device_failed.load(Ordering::Relaxed)
     }
 
-    pub fn speaking_nodes(&self, now_ms: u64) -> BTreeSet<NodeId> {
+    pub fn now_ms(&self) -> u64 {
+        self.origin.elapsed().as_millis() as u64
+    }
+
+    pub fn speaking_nodes(&self) -> BTreeSet<NodeId> {
         self.speaking
             .lock()
-            .map(|tracker| tracker.speaking_nodes(now_ms))
+            .map(|tracker| tracker.speaking_nodes(self.now_ms()))
             .unwrap_or_default()
     }
 
-    pub fn local_speaking(&self, now_ms: u64) -> bool {
+    pub fn local_speaking(&self) -> bool {
         self.speaking
             .lock()
-            .map(|tracker| tracker.local_speaking(now_ms))
+            .map(|tracker| tracker.local_speaking(self.now_ms()))
             .unwrap_or(false)
     }
 }
@@ -288,6 +295,7 @@ struct WorkerContext {
     primed: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     stats: Arc<Mutex<EngineStats>>,
+    origin: Instant,
 }
 
 fn run_worker(mut context: WorkerContext) -> Result<(), AudioError> {
@@ -303,13 +311,12 @@ fn run_worker(mut context: WorkerContext) -> Result<(), AudioError> {
     let mut encoded = Vec::with_capacity(4);
     let mut rendered = [0.0_f32; OPUS_FRAME_SAMPLES];
     let mut device_out = Vec::with_capacity(4096);
-    let start = Instant::now();
 
     loop {
         if context.stop.load(Ordering::Relaxed) {
             break;
         }
-        let now_ms = start.elapsed().as_millis() as u64;
+        let now_ms = context.origin.elapsed().as_millis() as u64;
         loop {
             match context.commands.try_recv() {
                 Ok(WorkerCommand::Remote {
