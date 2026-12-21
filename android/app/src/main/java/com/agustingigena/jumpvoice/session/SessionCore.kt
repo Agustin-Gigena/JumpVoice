@@ -17,6 +17,7 @@ interface SessionCore {
     fun receive(linkId: Long, bytes: ByteArray)
     fun detachLink(linkId: Long)
     fun setMuted(muted: Boolean)
+    fun participants(): List<ParticipantInfo> = emptyList()
     fun updateAudioSettings(settings: AudioSettings) = Unit
     fun startInternetOffer(): String = error("Internet links are not supported")
     fun acceptInternetOffer(offerCode: String): String = error("Internet links are not supported")

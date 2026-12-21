@@ -16,6 +16,10 @@ use jumpvoice_core::internet::{
     UdpInternetLink,
 };
 use jumpvoice_core::invite::{Invite, InviteError};
+use jumpvoice_core::presence::{
+    decode_presence, encode_presence, normalize_display_name, ParticipantRegistry,
+    PRESENCE_INTERVAL_MS, PRESENCE_STREAM,
+};
 use jumpvoice_core::routing::link_state::{
     ApplyOutcome, LinkAdvertisement, LinkStateAdvertisement,
 };
@@ -59,6 +63,14 @@ pub trait TransportLinkIo: Send + Sync {
     fn close(&self);
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ParticipantInfo {
+    pub node_id: String,
+    pub display_name: String,
+    pub is_local: bool,
+    pub is_speaking: bool,
+}
+
 #[derive(uniffi::Object)]
 pub struct Session {
     shared: Arc<SharedSession>,
@@ -82,6 +94,10 @@ struct InnerSession {
     control_sequence: u64,
     muted: bool,
     stopped: bool,
+    display_name: String,
+    participants: ParticipantRegistry,
+    presence_sequence: u64,
+    started_at: Instant,
 }
 
 enum LinkIo {
@@ -108,6 +124,14 @@ struct InternetBridge {
 
 #[uniffi::export]
 impl Session {
+    pub fn participants(&self) -> Vec<ParticipantInfo> {
+        let mut inner = lock_inner(&self.shared);
+        if inner.stopped {
+            return Vec::new();
+        }
+        inner.snapshot_participants()
+    }
+
     pub fn local_node_id(&self) -> String {
         let inner = lock_inner(&self.shared);
         hex_bytes(inner.local.as_bytes())
@@ -302,7 +326,8 @@ pub fn open_session(config: SessionConfig) -> Result<Arc<Session>, FfiError> {
     let mut local_bytes = [0u8; 16];
     getrandom::getrandom(&mut local_bytes).map_err(|_| FfiError::RandomFailure)?;
     let local = NodeId::from_bytes(local_bytes);
-    let _ = config.display_name;
+    let display_name = normalize_display_name(&config.display_name);
+    let started_at = Instant::now();
     let shared = Arc::new(SharedSession {
         inner: Mutex::new(InnerSession {
             invite,
@@ -316,6 +341,10 @@ pub fn open_session(config: SessionConfig) -> Result<Arc<Session>, FfiError> {
             control_sequence: 1,
             muted: false,
             stopped: false,
+            display_name,
+            participants: ParticipantRegistry::default(),
+            presence_sequence: 0,
+            started_at,
         }),
         stop: Mutex::new(false),
     });
@@ -334,6 +363,7 @@ pub fn open_session(config: SessionConfig) -> Result<Arc<Session>, FfiError> {
 
 fn session_worker(shared: Arc<SharedSession>) {
     let mut last_advertisement = Instant::now();
+    let mut last_presence = Instant::now();
     loop {
         {
             let stop = shared.stop.lock().map(|guard| *guard).unwrap_or(true);
@@ -349,12 +379,90 @@ fn session_worker(shared: Arc<SharedSession>) {
                 inner.broadcast_local_advertisement();
                 last_advertisement = Instant::now();
             }
+            if last_presence.elapsed() >= Duration::from_millis(PRESENCE_INTERVAL_MS) {
+                inner.broadcast_presence();
+                last_presence = Instant::now();
+            }
         }
         thread::sleep(Duration::from_millis(10));
     }
 }
 
 impl InnerSession {
+    fn now_ms(&self) -> u64 {
+        self.started_at.elapsed().as_millis() as u64
+    }
+
+    fn connected_remote_nodes(&self, now_ms: u64) -> BTreeSet<NodeId> {
+        let mut connected = BTreeSet::new();
+        for link in self.links.values().filter(|link| link.authenticated) {
+            if let Some(peer) = link.peer {
+                connected.insert(peer);
+            }
+        }
+        for node in self.participants.recent_nodes(now_ms) {
+            if node == self.local {
+                continue;
+            }
+            if self
+                .router
+                .tree(node)
+                .is_some_and(|tree| tree.contains(self.local))
+            {
+                connected.insert(node);
+            }
+        }
+        connected
+    }
+
+    fn snapshot_participants(&mut self) -> Vec<ParticipantInfo> {
+        let now_ms = self.now_ms();
+        self.participants.prune(now_ms);
+        let connected = self.connected_remote_nodes(now_ms);
+        let speakers = self.audio.speaking_nodes();
+        let local_speaking = !self.muted && self.audio.local_speaking();
+        self.participants
+            .snapshot(
+                self.local,
+                &self.display_name,
+                &connected,
+                &speakers,
+                local_speaking,
+                now_ms,
+            )
+            .into_iter()
+            .map(|participant| ParticipantInfo {
+                node_id: hex_bytes(participant.node_id.as_bytes()),
+                display_name: participant.display_name,
+                is_local: participant.is_local,
+                is_speaking: participant.is_speaking,
+            })
+            .collect()
+    }
+
+    fn broadcast_presence(&mut self) {
+        self.presence_sequence = self.presence_sequence.saturating_add(1);
+        let header = FrameHeader::new(
+            FrameKind::Presence,
+            self.invite.group_id,
+            self.local,
+            PRESENCE_STREAM,
+            self.presence_sequence,
+            DEFAULT_TTL,
+        );
+        let payload = encode_presence(&self.display_name);
+        let Ok(sealed) = seal_frame(&self.invite.key, &header, &payload) else {
+            return;
+        };
+        let hops = match self.router.originate(&header) {
+            Ok(hops) if !hops.is_empty() => hops,
+            _ => self.authenticated_peers(),
+        };
+        for hop in hops {
+            self.send_data_to_peer(hop, &sealed);
+        }
+    }
+
     fn close_internet(&mut self) {
         if let Some(mut bridge) = self.internet.take() {
             bridge.link.close(Instant::now());
@@ -538,6 +646,7 @@ impl InnerSession {
             link.peer = Some(peer);
         }
         self.broadcast_local_advertisement();
+        self.broadcast_presence();
     }
 
     fn handle_data(&mut self, link_id: i64, sealed: &[u8]) {
@@ -572,7 +681,28 @@ impl InnerSession {
                     }
                 }
             }
-            FrameKind::Presence => {}
+            FrameKind::Presence => {
+                let ForwardDecision::Deliver {
+                    forward_ttl,
+                    next_hops,
+                } = self.router.on_receive(peer, &header)
+                else {
+                    return;
+                };
+                if let Some(name) = decode_presence(&plaintext) {
+                    let now_ms = self.now_ms();
+                    self.participants.observe(header.source, name, now_ms);
+                }
+                if forward_ttl > 0 && !next_hops.is_empty() {
+                    let mut forwarded = header;
+                    forwarded.ttl = forward_ttl;
+                    if let Ok(bytes) = seal_frame(&self.invite.key, &forwarded, &plaintext) {
+                        for hop in next_hops {
+                            self.send_data_to_peer(hop, &bytes);
+                        }
+                    }
+                }
+            }
             FrameKind::Audio => {
                 if let ForwardDecision::Deliver {
                     forward_ttl,

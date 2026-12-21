@@ -11,6 +11,7 @@ import com.agustingigena.jumpvoice.core.GateParams as FfiGateParams
 import com.agustingigena.jumpvoice.core.LinkKind as FfiLinkKind
 import com.agustingigena.jumpvoice.core.LimiterParams as FfiLimiterParams
 import com.agustingigena.jumpvoice.core.NoiseSuppressionParams as FfiNoiseSuppressionParams
+import com.agustingigena.jumpvoice.core.ParticipantInfo as FfiParticipantInfo
 import com.agustingigena.jumpvoice.core.Session
 import com.agustingigena.jumpvoice.core.SessionConfig
 import com.agustingigena.jumpvoice.core.TransportLinkIo
@@ -62,6 +63,16 @@ private class UniffiSessionCore(
     override fun detachLink(linkId: Long) = session.detachLink(linkId)
 
     override fun setMuted(muted: Boolean) = session.setMuted(muted)
+
+    override fun participants(): List<ParticipantInfo> =
+        session.participants().map { participant: FfiParticipantInfo ->
+            ParticipantInfo(
+                nodeId = participant.nodeId,
+                displayName = participant.displayName,
+                isLocal = participant.isLocal,
+                isSpeaking = participant.isSpeaking,
+            )
+        }
     override fun startInternetOffer(): String = session.startInternetOffer()
     override fun acceptInternetOffer(offerCode: String): String = session.acceptInternetOffer(offerCode)
     override fun acceptInternetAnswer(answerCode: String) =

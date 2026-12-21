@@ -21,6 +21,13 @@ data class BluetoothTrigger(
     val autoStartMode: AutoStartMode = AutoStartMode.NOTIFICATION_CONFIRMATION,
 )
 
+data class ParticipantInfo(
+    val nodeId: String,
+    val displayName: String,
+    val isLocal: Boolean,
+    val isSpeaking: Boolean,
+)
+
 data class SessionStatus(
     val phase: SessionPhase = SessionPhase.DISARMED,
     val activeTriggerAddress: String? = null,
