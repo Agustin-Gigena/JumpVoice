@@ -224,8 +224,8 @@
     <string name="speaking_label">Speaking: %1$s</string>
     <string name="local_fallback">You</string>
     <string name="node_fallback">Node %1$s</string>
-    <string name="fallback_to_bluetooth">Switching to Bluetooth</string>
-    <string name="fallback_to_internet">Trying Internet connection</string>
+    <string name="fallback_to_bluetooth">No Wi-Fi Direct link. Trying Bluetooth.</string>
+    <string name="fallback_to_internet">No local connection. Opening Internet P2P.</string>
     <string name="connection_status_connected">Connected · %1$s</string>
     <string name="connection_status_connecting">Connecting…</string>
 </resources>

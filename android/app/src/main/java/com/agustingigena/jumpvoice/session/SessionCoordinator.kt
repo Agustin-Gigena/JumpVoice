@@ -459,16 +459,17 @@ class SessionCoordinator(
             val connected = withContext(ioDispatcher) {
                 runCatching { core.connectedLinkKinds() }.getOrDefault(emptySet())
             }
-            val internetConnected = withContext(ioDispatcher) {
-                runCatching { core.internetState() == "connected" }.getOrDefault(false)
+            val internetState = withContext(ioDispatcher) {
+                runCatching { core.internetState() }.getOrDefault("none")
             }
+            val internetConnected = internetState == "connected"
+            val internetActive = internetState != "none"
             val connectedSnapshot = buildSet {
                 if (LinkKind.WIFI_DIRECT in connected) add(ConnectionTransport.WIFI_DIRECT)
                 if (LinkKind.BLE_L2CAP in connected) add(ConnectionTransport.BLE_L2CAP)
                 if (internetConnected) add(ConnectionTransport.INTERNET)
             }
             val localConnected = connected.any { it == LinkKind.WIFI_DIRECT || it == LinkKind.BLE_L2CAP }
-            val anyConnected = localConnected || internetConnected
             var startInternet = false
             mutex.withLock {
                 if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
@@ -476,7 +477,7 @@ class SessionCoordinator(
                     connectedTransports = connectedSnapshot
                     publish()
                 }
-                if (!anyConnected) {
+                if (!localConnected) {
                     val wifiState = transportStates[LinkKind.WIFI_DIRECT]
                     maybeStartBleFallbackLocked(
                         core,
@@ -484,7 +485,11 @@ class SessionCoordinator(
                             wifiState == TransportState.UNAVAILABLE ||
                             elapsed >= LOCAL_BLE_GRACE_MS,
                     )
-                    if (elapsed >= LOCAL_INTERNET_FALLBACK_MS && !internetFallbackTriggered) {
+                    if (
+                        elapsed >= LOCAL_INTERNET_FALLBACK_MS &&
+                        !internetFallbackTriggered &&
+                        !internetActive
+                    ) {
                         internetFallbackTriggered = true
                         startInternet = true
                     }
@@ -504,6 +509,7 @@ class SessionCoordinator(
         bleFallbackStarted = true
         val started = startLocalTransportLocked(core, LinkKind.BLE_L2CAP)
         if (started) {
+            _status.value = _status.value.copy(transportFallback = TransportFallback.TO_BLUETOOTH)
             announceLocked { audioCue.playTransportFallback(TransportFallback.TO_BLUETOOTH) }
         }
         publish()
@@ -511,7 +517,10 @@ class SessionCoordinator(
 
     private suspend fun startInternetFallback(core: SessionCore) {
         val code = withContext(ioDispatcher) {
-            runCatching { core.startInternetOffer() }.getOrNull()
+            runCatching {
+                if (core.internetState() != "none") return@runCatching null
+                core.startInternetOffer()
+            }.getOrNull()
         } ?: return
         mutex.withLock {
             if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock

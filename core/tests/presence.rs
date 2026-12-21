@@ -41,7 +41,7 @@ fn roster_only_returns_connected_recent_nodes() {
 }
 
 #[test]
-fn snapshot_omits_connected_nodes_without_live_presence() {
+fn snapshot_includes_connected_nodes_without_live_presence_as_empty_names() {
     let local = node(1);
     let stale = node(2);
     let never_seen = node(3);
@@ -53,13 +53,21 @@ fn snapshot_omits_connected_nodes_without_live_presence() {
     let speakers = BTreeSet::new();
     let now_ms = 1_000 + PRESENCE_TTL_MS + 1;
     let snapshot = registry.snapshot(local, "Yo", &connected, &speakers, false, now_ms);
-    // stale is older than TTL at now_ms; move live presence current to prove inclusion.
+    // stale and live are older than TTL at now_ms; move live presence current to prove inclusion.
     assert_eq!(
         snapshot
             .iter()
             .map(|p| p.display_name.as_str())
             .collect::<Vec<_>>(),
-        vec!["Yo"]
+        vec!["Yo", "", "", ""]
+    );
+    assert_eq!(
+        snapshot
+            .iter()
+            .filter(|p| !p.is_local)
+            .map(|p| p.node_id)
+            .collect::<Vec<_>>(),
+        vec![stale, never_seen, live]
     );
     registry.observe(live, "Ana".into(), now_ms);
     let snapshot = registry.snapshot(local, "Yo", &connected, &speakers, false, now_ms);
@@ -68,7 +76,26 @@ fn snapshot_omits_connected_nodes_without_live_presence() {
             .iter()
             .map(|p| p.display_name.as_str())
             .collect::<Vec<_>>(),
-        vec!["Yo", "Ana"]
+        vec!["Yo", "", "", "Ana"]
+    );
+}
+
+#[test]
+fn remove_drops_presence_for_detached_node() {
+    let local = node(1);
+    let remote = node(2);
+    let mut registry = ParticipantRegistry::default();
+    registry.observe(remote, "Ana".into(), 1_000);
+    registry.remove(remote);
+    assert_eq!(registry.recent_nodes(1_000).count(), 0);
+    let connected = BTreeSet::from([remote]);
+    let snapshot = registry.snapshot(local, "Yo", &connected, &BTreeSet::new(), false, 1_000);
+    assert_eq!(
+        snapshot
+            .iter()
+            .map(|p| p.display_name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Yo", ""]
     );
 }
 

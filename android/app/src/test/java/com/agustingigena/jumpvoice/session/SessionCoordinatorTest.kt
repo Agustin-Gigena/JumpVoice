@@ -532,6 +532,35 @@ class SessionCoordinatorTest {
         runCurrent()
         assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.startedKinds)
         assertEquals(listOf(TransportFallback.TO_BLUETOOTH), f.cue.fallbackEvents)
+        assertEquals(TransportFallback.TO_BLUETOOTH, f.coordinator.status.value.transportFallback)
+    }
+
+    @Test
+    fun manualInternetOfferIsNotReplacedByAutomaticFallback() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.internetStateValue = "connecting"
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(0, f.cores.core.internetOffers)
+        assertFalse(f.cue.fallbackEvents.contains(TransportFallback.TO_INTERNET))
+        assertTrue(f.coordinator.status.value.transportFallback != TransportFallback.TO_INTERNET)
+        assertEquals(null, f.coordinator.status.value.internetFallbackOffer)
+    }
+
+    @Test
+    fun bluetoothFallbackStartsEvenWhenInternetConnectedWithoutLocalLink() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.internetStateValue = "connected"
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.startedKinds)
+        assertEquals(0, f.cores.core.internetOffers)
+        assertEquals(TransportFallback.TO_BLUETOOTH, f.coordinator.status.value.transportFallback)
+        assertFalse(f.cue.fallbackEvents.contains(TransportFallback.TO_INTERNET))
     }
 
     @Test

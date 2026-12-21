@@ -76,6 +76,10 @@ impl ParticipantRegistry {
         );
     }
 
+    pub fn remove(&mut self, node_id: NodeId) {
+        self.entries.remove(&node_id);
+    }
+
     pub fn prune(&mut self, now_ms: u64) {
         self.entries
             .retain(|_, entry| now_ms.saturating_sub(entry.last_presence_ms) <= PRESENCE_TTL_MS);
@@ -103,29 +107,31 @@ impl ParticipantRegistry {
             is_local: true,
             is_speaking: local_speaking,
         }];
-        let mut remotes: Vec<(NodeId, &Entry)> = connected
+        let mut remotes: Vec<(NodeId, String)> = connected
             .iter()
             .filter(|node| **node != local)
-            .filter_map(|node| {
-                self.entries
+            .map(|node| {
+                let display_name = self
+                    .entries
                     .get(node)
                     .filter(|entry| {
                         now_ms.saturating_sub(entry.last_presence_ms) <= PRESENCE_TTL_MS
                     })
-                    .map(|entry| (*node, entry))
+                    .map(|entry| entry.display_name.clone())
+                    .unwrap_or_default();
+                (*node, display_name)
             })
             .collect();
-        remotes.sort_by(|(a, a_entry), (b, b_entry)| {
-            a_entry
-                .display_name
+        remotes.sort_by(|(a, a_name), (b, b_name)| {
+            a_name
                 .to_lowercase()
-                .cmp(&b_entry.display_name.to_lowercase())
+                .cmp(&b_name.to_lowercase())
                 .then_with(|| a.cmp(b))
         });
-        for (node, entry) in remotes {
+        for (node, display_name) in remotes {
             out.push(Participant {
                 node_id: node,
-                display_name: entry.display_name.clone(),
+                display_name,
                 is_local: false,
                 is_speaking: speakers.contains(&node),
             });

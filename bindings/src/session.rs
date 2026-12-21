@@ -201,15 +201,16 @@ impl Session {
 
     pub fn detach_link(&self, link_id: i64) {
         let mut inner = lock_inner(&self.shared);
-        if inner
+        let removed = if inner
             .internet
             .as_ref()
             .is_some_and(|bridge| bridge.link_id == link_id)
         {
-            inner.close_internet();
-        }
-        let removed = inner.links.remove(&link_id);
-        if removed.is_some() && !inner.stopped {
+            inner.close_internet()
+        } else {
+            inner.remove_link(link_id)
+        };
+        if removed && !inner.stopped {
             inner.broadcast_local_advertisement();
         }
     }
@@ -474,11 +475,30 @@ impl InnerSession {
         }
     }
 
-    fn close_internet(&mut self) {
-        if let Some(mut bridge) = self.internet.take() {
-            bridge.link.close(Instant::now());
-            self.links.remove(&bridge.link_id);
+    fn remove_link(&mut self, link_id: i64) -> bool {
+        let Some(removed) = self.links.remove(&link_id) else {
+            return false;
+        };
+        if removed.authenticated {
+            if let Some(peer) = removed.peer {
+                let still_connected = self
+                    .links
+                    .values()
+                    .any(|link| link.authenticated && link.peer == Some(peer));
+                if !still_connected {
+                    self.participants.remove(peer);
+                }
+            }
         }
+        true
+    }
+
+    fn close_internet(&mut self) -> bool {
+        let Some(mut bridge) = self.internet.take() else {
+            return false;
+        };
+        bridge.link.close(Instant::now());
+        self.remove_link(bridge.link_id)
     }
 
     fn install_internet(&mut self, local_hello: Hello, link: UdpInternetLink) {
