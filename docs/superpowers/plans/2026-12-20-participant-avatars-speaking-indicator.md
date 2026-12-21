@@ -350,7 +350,7 @@ git commit -m "feat(core): add presence, roster and speaking primitives"
 
 **Interfaces:**
 - Consume: `FrameKind`, `SpeakingTracker`, `PRESENCE_STREAM`.
-- Produce: `FrameKind::Presence = 3`; `AudioEngine::new_with_speaking(AudioSettings, Arc<Mutex<SpeakingTracker>>) -> Result<AudioEngine, AudioError>`; `AudioEngine::push_mic_at(&mut self, &[f32], u64, &mut Vec<EncodedFrame>)`; `AudioRuntime::speaking_nodes(now_ms) -> BTreeSet<NodeId>`; `AudioRuntime::local_speaking(now_ms) -> bool`.
+- Produce: `FrameKind::Presence = 3`; `AudioEngine::new_with_speaking(AudioSettings, Arc<Mutex<SpeakingTracker>>) -> Result<AudioEngine, AudioError>`; `AudioEngine::push_mic_at(&mut self, &[f32], u64, &mut Vec<EncodedFrame>)`; `AudioRuntime::now_ms() -> u64`; `AudioRuntime::speaking_nodes() -> BTreeSet<NodeId>`; `AudioRuntime::local_speaking() -> bool`.
 
 - [ ] **Paso 1: Escribir tests de frame y detección de habla**
 
@@ -553,17 +553,23 @@ impl AudioEngine {
 }
 ```
 
-En `core/src/audio/runtime.rs` guardar `speaking: Arc<Mutex<SpeakingTracker>>` en `AudioRuntime`, crearla en `new`, pasar `Arc::clone(&self.speaking)` a `AudioEngine::new_with_speaking` en `start`, usar `push_mic_at(&resampled, now_ms, &mut encoded)` en el worker y exponer:
+En `core/src/audio/runtime.rs` guardar `speaking: Arc<Mutex<SpeakingTracker>>` y un origen de reloj `origin: Instant` en `AudioRuntime`, crearlos en `new`, pasar `Arc::clone(&self.speaking)` a `AudioEngine::new_with_speaking` y `origin` a `WorkerContext` en `start`, usar `context.origin.elapsed().as_millis() as u64` en el worker (nunca un `Instant::now()` privado distinto), usar `push_mic_at(&resampled, now_ms, &mut encoded)` en el worker y exponer:
 
 ```rust
-pub fn speaking_nodes(&self, now_ms: u64) -> BTreeSet<NodeId> {
+pub fn now_ms(&self) -> u64 {
+    self.origin.elapsed().as_millis() as u64
+}
+
+pub fn speaking_nodes(&self) -> BTreeSet<NodeId> {
+    let now_ms = self.now_ms();
     self.speaking
         .lock()
         .map(|tracker| tracker.speaking_nodes(now_ms))
         .unwrap_or_default()
 }
 
-pub fn local_speaking(&self, now_ms: u64) -> bool {
+pub fn local_speaking(&self) -> bool {
+    let now_ms = self.now_ms();
     self.speaking
         .lock()
         .map(|tracker| tracker.local_speaking(now_ms))
@@ -635,8 +641,8 @@ impl InnerSession {
         let now_ms = self.now_ms();
         self.participants.prune(now_ms);
         let connected = self.connected_remote_nodes(now_ms);
-        let speakers = self.audio.speaking_nodes(now_ms);
-        let local_speaking = !self.muted && self.audio.local_speaking(now_ms);
+        let speakers = self.audio.speaking_nodes();
+        let local_speaking = !self.muted && self.audio.local_speaking();
         self.participants
             .snapshot(
                 self.local,
