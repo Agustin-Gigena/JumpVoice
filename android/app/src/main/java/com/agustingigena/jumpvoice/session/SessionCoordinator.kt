@@ -3,7 +3,6 @@ package com.agustingigena.jumpvoice.session
 import com.agustingigena.jumpvoice.data.GroupProvider
 import com.agustingigena.jumpvoice.data.MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS
 import com.agustingigena.jumpvoice.data.SavedGroup
-import com.agustingigena.jumpvoice.data.TransportPreference
 import com.agustingigena.jumpvoice.data.TriggerRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+internal val LOCAL_TRANSPORT_ORDER = listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP)
 
 class SessionCoordinator(
     private val scope: CoroutineScope,
@@ -262,8 +263,7 @@ class SessionCoordinator(
         }
         val preferences = withContext(ioDispatcher) { settingsSource.current() }
         diag(
-            "start config preset=${preferences.preset.name} buffer_ms=${preferences.bufferMs} " +
-                "transport=${preferences.transportPreference.name}",
+            "start config preset=${preferences.preset.name} buffer_ms=${preferences.bufferMs}",
         )
         val core = try {
             withContext(ioDispatcher) {
@@ -290,7 +290,6 @@ class SessionCoordinator(
                             "sco_ready" to scoReady.toString(),
                             "preset" to preferences.preset.name,
                             "buffer_ms" to preferences.bufferMs.toString(),
-                            "transport" to preferences.transportPreference.name,
                         ),
                     ),
                 ),
@@ -302,7 +301,7 @@ class SessionCoordinator(
         activeCore = core
         activeGroupId = group.groupId
         transportStates.clear()
-        startTransportsLocked(core, preferences.transportPreference)
+        startTransportsLocked(core)
         diag(
             "session active transports=" +
                 transportStates.entries.joinToString(",") { "${it.key.name}:${it.value.name}" },
@@ -411,13 +410,8 @@ class SessionCoordinator(
         applyLocked(SessionEvent.SessionStartFailed(triggerAddress))
     }
 
-    private fun startTransportsLocked(core: SessionCore, preference: TransportPreference) {
-        val order = when (preference) {
-            TransportPreference.WIFI_DIRECT -> listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP)
-            TransportPreference.BLUETOOTH -> listOf(LinkKind.BLE_L2CAP, LinkKind.WIFI_DIRECT)
-            TransportPreference.INTERNET -> listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP)
-        }
-        for (kind in order) {
+    private fun startTransportsLocked(core: SessionCore) {
+        for (kind in LOCAL_TRANSPORT_ORDER) {
             val capability = if (kind == LinkKind.WIFI_DIRECT) Capability.WIFI_DIRECT else Capability.BLE_L2CAP
             if (!runtimePermissions.isGranted(capability)) {
                 transportStates[kind] = TransportState.PERMISSION_DENIED

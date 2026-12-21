@@ -26,7 +26,6 @@ data class StoredSettings(
     val inviteCode: String?,
     val groupName: String? = null,
     val audioSettings: AudioSettings,
-    val transportPreference: TransportPreference,
     val premiumOwned: Boolean = false,
 )
 
@@ -52,9 +51,6 @@ class SettingsStore(
                     ).coerceIn(0, MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS),
                 micChain = preferences.readChain(CHAIN_MIC),
                 playbackChain = preferences.readChain(CHAIN_PLAYBACK),
-            ),
-            transportPreference = TransportPreference.fromStorage(
-                preferences[Keys.TRANSPORT_PREFERENCE],
             ),
             premiumOwned = preferences[Keys.PREMIUM_OWNED] ?: false,
         )
@@ -92,10 +88,6 @@ class SettingsStore(
             preferences.writeChain(CHAIN_MIC, settings.micChain)
             preferences.writeChain(CHAIN_PLAYBACK, settings.playbackChain)
         }
-    }
-
-    suspend fun setTransportPreference(preference: TransportPreference) {
-        context.jumpVoiceDataStore.edit { it[Keys.TRANSPORT_PREFERENCE] = preference.name }
     }
 
     suspend fun setPremiumOwned(owned: Boolean) {
@@ -209,7 +201,6 @@ class SettingsStore(
         val GROUP_NAME = stringPreferencesKey("group_name")
         val EXTRA_LATENCY_MS = intPreferencesKey("audio_extra_latency_ms")
         val CONNECTION_ANNOUNCE_DELAY_SECONDS = intPreferencesKey("audio_connection_announce_delay_seconds")
-        val TRANSPORT_PREFERENCE = stringPreferencesKey("transport_preference")
         val PREMIUM_OWNED = booleanPreferencesKey("premium_owned")
     }
 

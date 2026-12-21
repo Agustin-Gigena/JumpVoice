@@ -12,7 +12,6 @@ import com.agustingigena.jumpvoice.data.ChainSettings
 import com.agustingigena.jumpvoice.data.GroupInviteCodec
 import com.agustingigena.jumpvoice.data.MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS
 import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
-import com.agustingigena.jumpvoice.data.TransportPreference
 import com.agustingigena.jumpvoice.session.ArmResult
 import com.agustingigena.jumpvoice.session.AutoStartMode
 import com.agustingigena.jumpvoice.session.BluetoothTrigger
@@ -44,7 +43,6 @@ data class AppState(
     val error: String? = null,
     val notice: String? = null,
     val audioSettings: AudioSettings = AudioSettings(),
-    val transportPreference: TransportPreference = TransportPreference.WIFI_DIRECT,
     val session: SessionStatus = SessionStatus(),
     val triggers: List<BluetoothTrigger> = emptyList(),
     val bondedDevices: List<Pair<String, String>> = emptyList(),
@@ -92,7 +90,6 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                             null
                         },
                         audioSettings = stored.audioSettings,
-                        transportPreference = stored.transportPreference,
                     )
                 }
             }
@@ -236,13 +233,6 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             store.setBufferMs(bufferMs)
             _state.update { it.copy(bufferMs = bufferMs) }
-        }
-    }
-
-    fun setTransportPreference(preference: TransportPreference) {
-        viewModelScope.launch {
-            store.setTransportPreference(preference)
-            _state.update { it.copy(transportPreference = preference) }
         }
     }
 

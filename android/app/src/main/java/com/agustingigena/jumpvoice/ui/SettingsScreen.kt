@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -35,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.agustingigena.jumpvoice.R
@@ -47,7 +44,6 @@ import com.agustingigena.jumpvoice.data.MAX_EQ_BANDS
 import com.agustingigena.jumpvoice.data.MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS
 import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
 import com.agustingigena.jumpvoice.data.MIN_DEVICE_BUFFER_MS
-import com.agustingigena.jumpvoice.data.TransportPreference
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.pow
@@ -115,19 +111,17 @@ internal fun SettingsScreen(
             Spacer(Modifier.height(24.dp))
 
             Text(
-                text = stringResource(R.string.transport_preference_title),
+                text = stringResource(R.string.transport_automatic_title),
                 style = MaterialTheme.typography.titleLarge,
             )
             Spacer(Modifier.height(8.dp))
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(4.dp)) {
-                    TransportPreference.entries.forEach { option ->
-                        TransportOption(
-                            preference = option,
-                            selected = state.transportPreference == option,
-                            onClick = { viewModel.setTransportPreference(option) },
-                        )
-                    }
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.transport_automatic_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -289,62 +283,6 @@ private fun SettingsLinkCard(
             )
         }
     }
-}
-
-@Composable
-private fun TransportOption(
-    preference: TransportPreference,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Spacer(Modifier.width(8.dp))
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 10.dp),
-        ) {
-            Text(
-                text = transportTitle(preference),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = transportDescription(preference),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun transportTitle(preference: TransportPreference): String {
-    return stringResource(
-        when (preference) {
-            TransportPreference.WIFI_DIRECT -> R.string.transport_wifi_direct
-            TransportPreference.BLUETOOTH -> R.string.transport_bluetooth
-            TransportPreference.INTERNET -> R.string.transport_internet
-        },
-    )
-}
-
-@Composable
-private fun transportDescription(preference: TransportPreference): String {
-    return stringResource(
-        when (preference) {
-            TransportPreference.WIFI_DIRECT -> R.string.transport_wifi_direct_desc
-            TransportPreference.BLUETOOTH -> R.string.transport_bluetooth_desc
-            TransportPreference.INTERNET -> R.string.transport_internet_desc
-        },
-    )
 }
 
 @Composable

@@ -89,7 +89,6 @@ open class AppContainer(
                     preset = settings.preset,
                     bufferMs = settings.bufferMs,
                     audioSettings = settings.audioSettings,
-                    transportPreference = settings.transportPreference,
                 )
             }
         }

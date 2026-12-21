@@ -2,7 +2,6 @@ package com.agustingigena.jumpvoice.session
 
 import com.agustingigena.jumpvoice.data.AudioPreset
 import com.agustingigena.jumpvoice.data.AudioSettings
-import com.agustingigena.jumpvoice.data.TransportPreference
 import kotlinx.coroutines.flow.StateFlow
 
 sealed interface ArmResult {
@@ -60,7 +59,6 @@ data class SessionPreferences(
     val preset: AudioPreset,
     val bufferMs: Int,
     val audioSettings: AudioSettings = AudioSettings(),
-    val transportPreference: TransportPreference = TransportPreference.WIFI_DIRECT,
 )
 
 interface SessionSettingsSource {
