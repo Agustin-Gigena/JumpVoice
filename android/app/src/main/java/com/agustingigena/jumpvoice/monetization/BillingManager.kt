@@ -136,9 +136,9 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
         val params = QueryProductDetailsParams.newBuilder()
             .setProductList(listOf(product))
             .build()
-        client.queryProductDetailsAsync(params) { result, productDetailsList ->
+        client.queryProductDetailsAsync(params) { result, queryResult ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                productDetails = productDetailsList.firstOrNull { it.productId == PREMIUM_PRODUCT_ID }
+                productDetails = queryResult.productDetailsList.firstOrNull { it.productId == PREMIUM_PRODUCT_ID }
                 _priceLabel.value = productDetails?.oneTimePurchaseOfferDetails?.formattedPrice
             }
         }

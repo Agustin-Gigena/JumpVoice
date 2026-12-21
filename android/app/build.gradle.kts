@@ -19,14 +19,14 @@ val releaseKeyPassword = System.getenv("JUMPVOICE_KEY_PASSWORD")
 
 android {
     namespace = "com.agustingigena.jumpvoice"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.agustingigena.jumpvoice"
         minSdk = 29
-        targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["admobAppId"] = debugAdmobAppId
     }
@@ -94,7 +94,7 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.12.0@aar")
     implementation("com.google.android.gms:play-services-ads:23.6.0")
     implementation("com.google.android.ump:user-messaging-platform:3.1.0")
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
