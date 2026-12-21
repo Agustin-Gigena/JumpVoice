@@ -63,6 +63,7 @@ jobs:
         id: setup-ndk
         with:
           ndk-version: r27b
+          link-to-sdk: true
       - name: Decode upload keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
