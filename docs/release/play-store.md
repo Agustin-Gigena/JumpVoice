@@ -82,6 +82,7 @@ Responder en Play Console según la definición vigente y verificar cada fila co
 | Compras | No por el desarrollador | No | Play Billing gestiona la compra; la app solo consulta el entitlement. |
 
 - **Cifrado en tránsito:** sí para el tráfico de anuncios/billing y para los frames de audio (DTLS de WebRTC + cifrado AEAD de grupo). No hay tráfico al desarrollador.
+- **Reportes anónimos de errores:** no se envían automáticamente; la primera vez que ocurre un error la app pide consentimiento y el usuario puede rechazarlo. Solo con consentimiento se ofrece el reporte técnico redactado como issue de GitHub; no incluye nombre, audio, invitaciones, IDs de grupo ni direcciones Bluetooth. La preferencia se puede cambiar en Ajustes.
 - **Eliminación de datos:** no hay cuentas ni servidor; desinstalar borra los datos locales. Las compras se gestionan en Google Play.
 - **Solicitud de eliminación de cuenta:** no aplica; no hay creación de cuentas.
 - **Referencia oficial de AdMob:** https://developers.google.com/admob/android/privacy/play-data-disclosure (el SDK también puede describir IP address; declarar los tipos equivalentes que muestre Play Console).
@@ -130,6 +131,11 @@ El workflow `Release` puede subir el AAB firmado a Google Play automáticamente 
    gh workflow run release.yml --ref main
    ```
    El workflow vuelve a compilar el AAB firmado y lo sube a la pista configurada. Si preferís no reconstruir, descargá el artefacto `jumpvoice-play-aab` de un run anterior y subilo manualmente desde Play Console.
+
+Las notas de versión localizadas que sube el workflow viven en
+`docs/release/play-release-notes/` y usan el formato `whatsnew-<locale>`:
+`whatsnew-en-US`, `whatsnew-es-419`, `whatsnew-es-ES` y `whatsnew-es-US`.
+Los tres locales en español comparten el mismo texto.
 
 El secreto `PLAY_SERVICE_ACCOUNT_JSON` nunca se imprime en los logs ni se guarda en el repositorio. Si se filtra, revocá la clave JSON en Google Cloud y creá una nueva.
 

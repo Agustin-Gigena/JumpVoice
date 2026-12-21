@@ -119,6 +119,8 @@ jobs:
           releaseFiles: dist/jumpvoice-${{ github.ref_name }}.aab
           track: ${{ vars.PLAY_TRACK || 'internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+          releaseName: ${{ github.ref_name }}
+          whatsNewDirectory: docs/release/play-release-notes
       - name: Remove decoded keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/jumpvoice-upload.jks"
