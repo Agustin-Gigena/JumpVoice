@@ -42,12 +42,16 @@ class SessionCoordinator(
     private var activeGroupId: String? = null
     private var announcementJob: Job? = null
     private var participantPollJob: Job? = null
+    private var transportFallbackJob: Job? = null
     private var localAnnouncementPending = false
-    private val pendingParticipantAnnouncements = mutableListOf<String>()
+    private val queuedAnnouncements = ArrayDeque<() -> Unit>()
     private val announcedParticipants = mutableSetOf<String>()
     private val participantGraceJobs = mutableMapOf<String, Job>()
     private val adapters = mutableListOf<TransportAdapter>()
     private val transportStates = mutableMapOf<LinkKind, TransportState>()
+    private var bleFallbackStarted = false
+    private var internetFallbackTriggered = false
+    private var connectedTransports: Set<ConnectionTransport> = emptySet()
 
     init {
         audioRoute.start { scope.launch { onScoLost() } }
@@ -344,7 +348,7 @@ class SessionCoordinator(
                                 if (participant.nodeId in announcedParticipants) return@withLock
                                 announcedParticipants += participant.nodeId
                                 val alias = latest.displayName.ifBlank { fallbackAlias(latest.nodeId) }
-                                queueParticipantAnnouncementLocked(alias)
+                                announceLocked { audioCue.playParticipantJoined(alias) }
                             }
                         }
                     }
@@ -358,12 +362,8 @@ class SessionCoordinator(
     private fun fallbackAlias(nodeId: String): String =
         "Node ${nodeId.take(4).uppercase()}"
 
-    private fun queueParticipantAnnouncementLocked(alias: String) {
-        if (localAnnouncementPending) {
-            pendingParticipantAnnouncements += alias
-        } else {
-            audioCue.playParticipantJoined(alias)
-        }
+    private fun announceLocked(action: () -> Unit) {
+        if (localAnnouncementPending) queuedAnnouncements.addLast(action) else action()
     }
 
     private fun scheduleConnectionCue(group: SavedGroup, delaySeconds: Int) {
@@ -377,9 +377,9 @@ class SessionCoordinator(
                 if (machine.state.active && activeGroupId == groupId) {
                     localAnnouncementPending = false
                     audioCue.playConnected(groupName)
-                    val queued = pendingParticipantAnnouncements.toList()
-                    pendingParticipantAnnouncements.clear()
-                    queued.forEach { audioCue.playParticipantJoined(it) }
+                    while (queuedAnnouncements.isNotEmpty()) {
+                        queuedAnnouncements.removeFirst()()
+                    }
                 }
             }
         }
@@ -411,32 +411,115 @@ class SessionCoordinator(
     }
 
     private fun startTransportsLocked(core: SessionCore) {
-        for (kind in LOCAL_TRANSPORT_ORDER) {
-            val capability = if (kind == LinkKind.WIFI_DIRECT) Capability.WIFI_DIRECT else Capability.BLE_L2CAP
-            if (!runtimePermissions.isGranted(capability)) {
-                transportStates[kind] = TransportState.PERMISSION_DENIED
-                continue
-            }
-            val adapter = transportFactory.create(kind)
-            if (adapter == null) {
-                transportStates[kind] = TransportState.UNAVAILABLE
-                continue
-            }
-            transportStates[kind] = TransportState.STARTING
-            adapters += adapter
-            try {
-                adapter.start(core) { state ->
-                    scope.launch {
-                        mutex.withLock {
-                            transportStates[kind] = state
-                            publish()
+        transportStates.clear()
+        connectedTransports = emptySet()
+        bleFallbackStarted = false
+        internetFallbackTriggered = false
+        startLocalTransportLocked(core, LinkKind.WIFI_DIRECT)
+        transportFallbackJob?.cancel()
+        transportFallbackJob = scope.launch { runTransportFallback(core) }
+    }
+
+    private fun startLocalTransportLocked(core: SessionCore, kind: LinkKind): Boolean {
+        val capability = if (kind == LinkKind.WIFI_DIRECT) Capability.WIFI_DIRECT else Capability.BLE_L2CAP
+        if (!runtimePermissions.isGranted(capability)) {
+            transportStates[kind] = TransportState.PERMISSION_DENIED
+            return false
+        }
+        val adapter = transportFactory.create(kind)
+        if (adapter == null) {
+            transportStates[kind] = TransportState.UNAVAILABLE
+            return false
+        }
+        transportStates[kind] = TransportState.STARTING
+        adapters += adapter
+        return try {
+            adapter.start(core) { state ->
+                scope.launch {
+                    mutex.withLock {
+                        transportStates[kind] = state
+                        if (state == TransportState.UNAVAILABLE || state == TransportState.PERMISSION_DENIED) {
+                            maybeStartBleFallbackLocked(core)
                         }
+                        publish()
                     }
                 }
-            } catch (error: Exception) {
-                diag("transport ${kind.name} start error=${error.javaClass.name}")
-                transportStates[kind] = TransportState.UNAVAILABLE
             }
+            true
+        } catch (error: Exception) {
+            diag("transport ${kind.name} start error=${error.javaClass.name}")
+            transportStates[kind] = TransportState.UNAVAILABLE
+            false
+        }
+    }
+
+    private suspend fun runTransportFallback(core: SessionCore) {
+        var elapsed = 0L
+        while (true) {
+            val connected = withContext(ioDispatcher) {
+                runCatching { core.connectedLinkKinds() }.getOrDefault(emptySet())
+            }
+            val internetConnected = withContext(ioDispatcher) {
+                runCatching { core.internetState() == "connected" }.getOrDefault(false)
+            }
+            val connectedSnapshot = buildSet {
+                if (LinkKind.WIFI_DIRECT in connected) add(ConnectionTransport.WIFI_DIRECT)
+                if (LinkKind.BLE_L2CAP in connected) add(ConnectionTransport.BLE_L2CAP)
+                if (internetConnected) add(ConnectionTransport.INTERNET)
+            }
+            val localConnected = connected.any { it == LinkKind.WIFI_DIRECT || it == LinkKind.BLE_L2CAP }
+            val anyConnected = localConnected || internetConnected
+            var startInternet = false
+            mutex.withLock {
+                if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
+                if (connectedTransports != connectedSnapshot) {
+                    connectedTransports = connectedSnapshot
+                    publish()
+                }
+                if (!anyConnected) {
+                    val wifiState = transportStates[LinkKind.WIFI_DIRECT]
+                    maybeStartBleFallbackLocked(
+                        core,
+                        force = wifiState == TransportState.PERMISSION_DENIED ||
+                            wifiState == TransportState.UNAVAILABLE ||
+                            elapsed >= LOCAL_BLE_GRACE_MS,
+                    )
+                    if (elapsed >= LOCAL_INTERNET_FALLBACK_MS && !internetFallbackTriggered) {
+                        internetFallbackTriggered = true
+                        startInternet = true
+                    }
+                }
+            }
+            if (startInternet) {
+                startInternetFallback(core)
+            }
+            delay(FALLBACK_POLL_MS)
+            elapsed += FALLBACK_POLL_MS
+        }
+    }
+
+    private fun maybeStartBleFallbackLocked(core: SessionCore, force: Boolean = true) {
+        if (bleFallbackStarted || activeCore !== core) return
+        if (!force) return
+        bleFallbackStarted = true
+        val started = startLocalTransportLocked(core, LinkKind.BLE_L2CAP)
+        if (started) {
+            announceLocked { audioCue.playTransportFallback(TransportFallback.TO_BLUETOOTH) }
+        }
+        publish()
+    }
+
+    private suspend fun startInternetFallback(core: SessionCore) {
+        val code = withContext(ioDispatcher) {
+            runCatching { core.startInternetOffer() }.getOrNull()
+        } ?: return
+        mutex.withLock {
+            if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
+            _status.value = _status.value.copy(
+                transportFallback = TransportFallback.TO_INTERNET,
+                internetFallbackOffer = code,
+            )
+            announceLocked { audioCue.playTransportFallback(TransportFallback.TO_INTERNET) }
         }
     }
 
@@ -444,18 +527,26 @@ class SessionCoordinator(
         const val TRIGGER_SCO_WAIT_MS = 8_000L
         const val PARTICIPANT_POLL_MS = 100L
         const val PARTICIPANT_NAME_GRACE_MS = 2_000L
+        const val FALLBACK_POLL_MS = 250L
+        const val LOCAL_BLE_GRACE_MS = 8_000L
+        const val LOCAL_INTERNET_FALLBACK_MS = 15_000L
     }
 
     private fun stopSessionLocked() {
         announcementJob?.cancel()
         announcementJob = null
+        transportFallbackJob?.cancel()
+        transportFallbackJob = null
         participantPollJob?.cancel()
         participantPollJob = null
         participantGraceJobs.values.forEach { it.cancel() }
         participantGraceJobs.clear()
         announcedParticipants.clear()
-        pendingParticipantAnnouncements.clear()
+        queuedAnnouncements.clear()
         localAnnouncementPending = false
+        bleFallbackStarted = false
+        internetFallbackTriggered = false
+        connectedTransports = emptySet()
         adapters.forEach { runCatching { it.stop() } }
         adapters.clear()
         activeCore?.let { runCatching { it.stop() } }
@@ -467,6 +558,7 @@ class SessionCoordinator(
 
     private fun publish() {
         val machineState = machine.state
+        val active = machineState.phase == SessionPhase.ACTIVE
         _status.value = SessionStatus(
             phase = machineState.phase,
             activeTriggerAddress = machineState.activeTriggerAddress,
@@ -474,11 +566,10 @@ class SessionCoordinator(
             muted = machineState.muted,
             pendingConfirmationAddress = machineState.pendingConfirmationAddress,
             transportStates = transportStates.toMap(),
-            participants = if (machineState.phase == SessionPhase.ACTIVE) {
-                _status.value.participants
-            } else {
-                emptyList()
-            },
+            participants = if (active) _status.value.participants else emptyList(),
+            transportFallback = if (active) _status.value.transportFallback else null,
+            internetFallbackOffer = if (active) _status.value.internetFallbackOffer else null,
+            connectedTransports = if (active) connectedTransports else emptySet(),
         )
     }
 }

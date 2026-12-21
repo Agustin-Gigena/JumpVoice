@@ -12,6 +12,10 @@ enum class SessionEndReason { USER_LEFT, TRIGGER_DISCONNECTED, SCO_LOST, START_F
 
 enum class TransportState { STARTING, ACTIVE, PERMISSION_DENIED, UNAVAILABLE, STOPPED }
 
+enum class TransportFallback { TO_BLUETOOTH, TO_INTERNET }
+
+enum class ConnectionTransport { WIFI_DIRECT, BLE_L2CAP, INTERNET }
+
 data class BluetoothTrigger(
     val deviceAddress: String,
     val deviceName: String,
@@ -36,4 +40,7 @@ data class SessionStatus(
     val pendingConfirmationAddress: String? = null,
     val transportStates: Map<LinkKind, TransportState> = emptyMap(),
     val participants: List<ParticipantInfo> = emptyList(),
+    val transportFallback: TransportFallback? = null,
+    val internetFallbackOffer: String? = null,
+    val connectedTransports: Set<ConnectionTransport> = emptySet(),
 )

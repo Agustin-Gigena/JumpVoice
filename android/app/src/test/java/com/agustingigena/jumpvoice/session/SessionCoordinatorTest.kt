@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,6 +45,9 @@ private class FakeGroupProvider(var saved: SavedGroup? = SavedGroup("g1", "jv1.t
 private class FakeCore : SessionCore {
     override val localNodeId = "00000000000000000000000000000001"
     var participantsValue: List<ParticipantInfo> = emptyList()
+    var connectedKinds: Set<LinkKind> = emptySet()
+    var internetStateValue = "none"
+    var internetOffers = 0
     val muted = mutableListOf<Boolean>()
     var stopped = false
     val linked = mutableListOf<Pair<LinkKind, String?>>()
@@ -56,6 +60,12 @@ private class FakeCore : SessionCore {
     override fun receive(linkId: Long, bytes: ByteArray) = Unit
     override fun detachLink(linkId: Long) = Unit
     override fun setMuted(muted: Boolean) { this.muted += muted }
+    override fun connectedLinkKinds() = connectedKinds
+    override fun internetState() = internetStateValue
+    override fun startInternetOffer(): String {
+        internetOffers += 1
+        return "offer-code"
+    }
     override fun stop() { stopped = true }
 }
 
@@ -71,8 +81,10 @@ private class FakeCoreFactory : SessionCoreFactory {
 private class FakeAudioCue : SessionAudioCue {
     val connected = mutableListOf<String>()
     val participants = mutableListOf<String>()
+    val fallbackEvents = mutableListOf<TransportFallback>()
     override fun playConnected(groupName: String) { connected += groupName }
     override fun playParticipantJoined(alias: String) { participants += alias }
+    override fun playTransportFallback(fallback: TransportFallback) { fallbackEvents += fallback }
 }
 
 private class FakeAudioRoute : AudioRoute {
@@ -111,14 +123,16 @@ private class FakeNotifications : NotificationSink {
 private class FakePermissions : RuntimePermissions {
     var missingArm = listOf<String>()
     var audioEnabled = true
+    var denied = emptySet<Capability>()
     override fun state(capability: Capability) = CapabilityState(capability, emptyList(), emptyList())
     override fun isGranted(capability: Capability): Boolean =
-        if (capability == Capability.AUDIO_CAPTURE) audioEnabled else true
+        if (capability == Capability.AUDIO_CAPTURE) audioEnabled else capability !in denied
     override fun missingForArming(): List<String> = missingArm
 }
 
 private class FakeTransportFactory : TransportFactory {
     val adapters = mutableListOf<TransportAdapter>()
+    val startedKinds = mutableListOf<LinkKind>()
     override fun create(kind: LinkKind): TransportAdapter {
         val adapter = object : TransportAdapter {
             override val kind = kind
@@ -126,6 +140,7 @@ private class FakeTransportFactory : TransportFactory {
             var stopped = false
             override fun start(core: SessionCore, onState: (TransportState) -> Unit) {
                 started = true
+                startedKinds += kind
                 onState(TransportState.ACTIVE)
             }
             override fun stop() { stopped = true }
@@ -506,5 +521,73 @@ class SessionCoordinatorTest {
         assertEquals(listOf(true), f.cores.core.muted)
         assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
         assertFalse(f.cores.core.stopped)
+    }
+
+    @Test
+    fun fallbackStartsBluetoothAfterGraceWithoutLocalLink() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(LOCAL_BLE_GRACE_MS)
+        runCurrent()
+        assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.startedKinds)
+        assertEquals(listOf(TransportFallback.TO_BLUETOOTH), f.cue.fallbackEvents)
+    }
+
+    @Test
+    fun statusPublishesConnectedTransportsFromCore() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.connectedKinds = setOf(LinkKind.WIFI_DIRECT)
+        f.cores.core.internetStateValue = "connected"
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(
+            setOf(ConnectionTransport.WIFI_DIRECT, ConnectionTransport.INTERNET),
+            f.coordinator.status.value.connectedTransports,
+        )
+    }
+
+    @Test
+    fun fallbackOpensInternetOnceAndQueuesTextOffer() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS)
+        runCurrent()
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(TransportFallback.TO_INTERNET, f.coordinator.status.value.transportFallback)
+        assertNotNull(f.coordinator.status.value.internetFallbackOffer)
+    }
+
+    @Test
+    fun localLinkConnectedBeforeTimeoutSkipsBluetoothAndInternet() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.connectedKinds = setOf(LinkKind.WIFI_DIRECT)
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(listOf(LinkKind.WIFI_DIRECT), f.transports.startedKinds)
+        assertEquals(0, f.cores.core.internetOffers)
+        assertTrue(f.cue.fallbackEvents.isEmpty())
+    }
+
+    @Test
+    fun wifiDirectDeniedStartsBluetoothImmediately() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.permissions.denied = setOf(Capability.WIFI_DIRECT)
+        assertTrue(f.coordinator.startManualSession())
+        runCurrent()
+        assertEquals(listOf(LinkKind.BLE_L2CAP), f.transports.startedKinds)
+        assertEquals(listOf(TransportFallback.TO_BLUETOOTH), f.cue.fallbackEvents)
+    }
+
+    private companion object {
+        const val FALLBACK_POLL_MS = 250L
+        const val LOCAL_BLE_GRACE_MS = 8_000L
+        const val LOCAL_INTERNET_FALLBACK_MS = 15_000L
     }
 }

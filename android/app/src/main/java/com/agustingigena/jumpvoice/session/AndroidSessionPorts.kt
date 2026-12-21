@@ -88,6 +88,15 @@ class AndroidSessionAudioCue(private val context: Context) : SessionAudioCue {
         mainHandler.post { playOnMain(text, flush = false) }
     }
 
+    override fun playTransportFallback(fallback: TransportFallback) {
+        val text = when (fallback) {
+            TransportFallback.TO_BLUETOOTH -> context.getString(R.string.fallback_to_bluetooth)
+            TransportFallback.TO_INTERNET -> context.getString(R.string.fallback_to_internet)
+        }
+        Log.i("JumpVoiceCue", "playTransportFallback fallback=$fallback")
+        mainHandler.post { playOnMain(text, flush = false) }
+    }
+
     private fun playOnMain(text: String, flush: Boolean) {
         when {
             ttsReady -> speak(text, flush)

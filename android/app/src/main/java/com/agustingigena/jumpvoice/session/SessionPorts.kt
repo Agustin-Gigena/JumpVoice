@@ -41,6 +41,7 @@ interface ServiceControl {
 fun interface SessionAudioCue {
     fun playConnected(groupName: String)
     fun playParticipantJoined(alias: String) {}
+    fun playTransportFallback(fallback: TransportFallback) {}
 }
 
 interface NotificationSink {

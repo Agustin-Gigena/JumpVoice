@@ -221,4 +221,6 @@
     <string name="speaking_label">Speaking: %1$s</string>
     <string name="local_fallback">You</string>
     <string name="node_fallback">Node %1$s</string>
+    <string name="fallback_to_bluetooth">Switching to Bluetooth</string>
+    <string name="fallback_to_internet">Trying Internet connection</string>
 </resources>
