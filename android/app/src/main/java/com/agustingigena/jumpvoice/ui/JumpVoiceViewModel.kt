@@ -20,6 +20,7 @@ import com.agustingigena.jumpvoice.session.CapabilityState
 import com.agustingigena.jumpvoice.session.ConfirmResult
 import com.agustingigena.jumpvoice.session.SessionPhase
 import com.agustingigena.jumpvoice.session.SessionStatus
+import com.agustingigena.jumpvoice.session.TransportFallback
 import com.agustingigena.jumpvoice.updater.AvailableUpdate
 import com.agustingigena.jumpvoice.updater.InstallResult
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,8 @@ data class AppState(
     val groupName: String? = null,
     val error: String? = null,
     val notice: String? = null,
+    val transportNotice: String? = null,
+    val openInternetP2p: Boolean = false,
     val audioSettings: AudioSettings = AudioSettings(),
     val session: SessionStatus = SessionStatus(),
     val triggers: List<BluetoothTrigger> = emptyList(),
@@ -96,22 +99,35 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             container.sessionController.status.collect { status ->
+                val app = getApplication<Application>()
+                val fallbackNotice = when (status.transportFallback) {
+                    TransportFallback.TO_BLUETOOTH -> app.getString(R.string.fallback_to_bluetooth)
+                    TransportFallback.TO_INTERNET -> app.getString(R.string.fallback_to_internet)
+                    null -> null
+                }
                 _state.update { current ->
                     if (status.phase == SessionPhase.ACTIVE) {
                         val enteredGroup = current.session.phase != SessionPhase.ACTIVE
                         val groupName = current.groupName
-                            ?: getApplication<Application>().getString(R.string.default_group_name)
+                            ?: app.getString(R.string.default_group_name)
+                        val fallbackOffer = status.internetFallbackOffer
+                        val newFallbackOffer = fallbackOffer != null && fallbackOffer != current.internetOfferCode
                         current.copy(
                             session = status,
                             notice = if (enteredGroup) {
-                                getApplication<Application>().getString(R.string.group_entered, groupName)
+                                app.getString(R.string.group_entered, groupName)
                             } else {
                                 current.notice
                             },
+                            transportNotice = fallbackNotice,
+                            internetOfferCode = if (newFallbackOffer) fallbackOffer else current.internetOfferCode,
+                            openInternetP2p = newFallbackOffer || current.openInternetP2p,
                         )
                     } else {
                         current.copy(
                             session = status,
+                            transportNotice = null,
+                            openInternetP2p = false,
                             internetOfferCode = null,
                             internetAnswerCode = null,
                             internetState = "none",
@@ -417,6 +433,10 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update {
             it.copy(internetOfferCode = null, internetAnswerCode = null, error = null)
         }
+    }
+
+    fun consumeInternetFallbackOpen() {
+        _state.update { it.copy(openInternetP2p = false) }
     }
 
     fun acceptPendingConfirmation() {

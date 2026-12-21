@@ -8,4 +8,12 @@ class TransportFallbackOrderTest {
     fun localTransportsUseWifiThenBluetooth() {
         assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), LOCAL_TRANSPORT_ORDER)
     }
+
+    @Test
+    fun connectedTransportOrderIsWifiThenBluetoothThenInternet() {
+        assertEquals(
+            listOf(ConnectionTransport.WIFI_DIRECT, ConnectionTransport.BLE_L2CAP, ConnectionTransport.INTERNET),
+            ConnectionTransport.entries,
+        )
+    }
 }

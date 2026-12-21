@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.agustingigena.jumpvoice.R
+import com.agustingigena.jumpvoice.session.ConnectionTransport
 import com.agustingigena.jumpvoice.session.SessionPhase
 
 @Composable
@@ -58,6 +59,13 @@ fun SessionControls(
                 )
             }
             if (state.session.phase == SessionPhase.ACTIVE) {
+                Text(
+                    text = connectionStatusText(state.session.connectedTransports),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (state.session.phase == SessionPhase.ACTIVE) {
                 ParticipantAvatars(
                     participants = state.session.participants,
                     modifier = Modifier.padding(top = 12.dp),
@@ -77,6 +85,14 @@ fun SessionControls(
                 Button(onClick = onStart, enabled = state.audioCaptureEnabled) {
                     Text(stringResource(R.string.start_session))
                 }
+            }
+            state.transportNotice?.let { notice ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -129,5 +145,20 @@ fun SessionControls(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun connectionStatusText(transports: Set<ConnectionTransport>): String {
+    val labels = mapOf(
+        ConnectionTransport.WIFI_DIRECT to stringResource(R.string.transport_wifi_direct),
+        ConnectionTransport.BLE_L2CAP to stringResource(R.string.transport_bluetooth),
+        ConnectionTransport.INTERNET to stringResource(R.string.transport_internet),
+    )
+    val names = ConnectionTransport.entries.filter { it in transports }.map { labels.getValue(it) }
+    return if (names.isEmpty()) {
+        stringResource(R.string.connection_status_connecting)
+    } else {
+        stringResource(R.string.connection_status_connected, names.joinToString(" + "))
     }
 }

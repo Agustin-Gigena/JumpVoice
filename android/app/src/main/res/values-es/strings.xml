@@ -60,6 +60,9 @@
     <string name="advanced_settings_desc">Ecualizador, efectos, compresor, latencia extra y aviso de conexión</string>
     <string name="transport_automatic_title">Conexión automática</string>
     <string name="transport_automatic_desc">Wi‑Fi Direct → Bluetooth → Internet P2P</string>
+    <string name="transport_wifi_direct">Wi-Fi Direct</string>
+    <string name="transport_bluetooth">Bluetooth</string>
+    <string name="transport_internet">Internet P2P</string>
     <string name="extra_latency_title">Latencia extra para calidad</string>
     <string name="extra_latency_value">%1$d ms</string>
     <string name="announce_delay_title">Retardo del aviso de conexión</string>
@@ -223,4 +226,6 @@
     <string name="node_fallback">Nodo %1$s</string>
     <string name="fallback_to_bluetooth">Cambiando a Bluetooth</string>
     <string name="fallback_to_internet">Intentando conexión por Internet</string>
+    <string name="connection_status_connected">Conectado · %1$s</string>
+    <string name="connection_status_connecting">Conectando…</string>
 </resources>

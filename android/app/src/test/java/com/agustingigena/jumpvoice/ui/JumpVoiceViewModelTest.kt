@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.agustingigena.jumpvoice.AppContainer
 import com.agustingigena.jumpvoice.JumpVoiceApplication
+import com.agustingigena.jumpvoice.R
 import com.agustingigena.jumpvoice.data.TriggerRepository
 import com.agustingigena.jumpvoice.session.ArmResult
 import com.agustingigena.jumpvoice.session.AutoStartMode
@@ -11,10 +12,13 @@ import com.agustingigena.jumpvoice.session.BluetoothTrigger
 import com.agustingigena.jumpvoice.session.Capability
 import com.agustingigena.jumpvoice.session.CapabilityState
 import com.agustingigena.jumpvoice.session.ConfirmResult
+import com.agustingigena.jumpvoice.session.ConnectionTransport
 import com.agustingigena.jumpvoice.session.PairedDeviceSource
 import com.agustingigena.jumpvoice.session.RuntimePermissions
 import com.agustingigena.jumpvoice.session.SessionController
+import com.agustingigena.jumpvoice.session.SessionPhase
 import com.agustingigena.jumpvoice.session.SessionStatus
+import com.agustingigena.jumpvoice.session.TransportFallback
 import com.agustingigena.jumpvoice.session.TriggerAction
 import com.agustingigena.jumpvoice.updater.AppUpdater
 import com.agustingigena.jumpvoice.updater.AvailableUpdate
@@ -262,5 +266,36 @@ class JumpVoiceViewModelTest {
 
         assertEquals(listOf("confirm:AA:BB:CC:DD:EE:01"), controller.calls)
         assertEquals(null, viewModel.state.value.tapConfirmationAddress)
+    }
+
+    @Test
+    fun internetFallbackShowsNoticeOpensInternetOnceAndClearsOnStop() = runTest {
+        val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
+        val controller = UiFakeController()
+        app.container = UiTestContainer(app, controller, UiFakeTriggers(), UiFakePermissions())
+        val viewModel = JumpVoiceViewModel(app)
+        advanceUntilIdle()
+
+        controller.statusFlow.value = SessionStatus(
+            phase = SessionPhase.ACTIVE,
+            transportFallback = TransportFallback.TO_INTERNET,
+            internetFallbackOffer = "offer-code",
+            connectedTransports = setOf(ConnectionTransport.INTERNET),
+        )
+        advanceUntilIdle()
+
+        assertEquals(app.getString(R.string.fallback_to_internet), viewModel.state.value.transportNotice)
+        assertTrue(viewModel.state.value.openInternetP2p)
+        assertEquals("offer-code", viewModel.state.value.internetOfferCode)
+        assertEquals(setOf(ConnectionTransport.INTERNET), viewModel.state.value.session.connectedTransports)
+        viewModel.consumeInternetFallbackOpen()
+        assertFalse(viewModel.state.value.openInternetP2p)
+
+        controller.statusFlow.value = SessionStatus()
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.state.value.transportNotice)
+        assertFalse(viewModel.state.value.openInternetP2p)
+        assertEquals(null, viewModel.state.value.internetOfferCode)
     }
 }

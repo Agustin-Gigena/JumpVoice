@@ -135,6 +135,14 @@ internal fun InternetScreen(
                 ),
                 style = MaterialTheme.typography.titleMedium,
             )
+            state.transportNotice?.let { notice ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             if (!sessionActive) {
                 Spacer(Modifier.height(8.dp))
                 Text(
