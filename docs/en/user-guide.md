@@ -121,6 +121,8 @@ The free APK shows at most one compact banner on the home screen while no sessio
 
 Optional donations are available through GitHub Sponsors. Donations do not unlock digital features and are separate from the premium purchase.
 
+The **Support JumpVoice** screen also links to the privacy policy, which explains how device data, ads and purchases are handled.
+
 ## Troubleshooting
 
 | Symptom | What to check |

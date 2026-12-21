@@ -28,6 +28,7 @@ import com.agustingigena.jumpvoice.monetization.PremiumMessage
 
 const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.agustingigena.jumpvoice"
 const val SPONSORS_URL = "https://github.com/sponsors/Agustin-Gigena"
+const val PRIVACY_POLICY_URL = "https://github.com/Agustin-Gigena/JumpVoice/blob/main/docs/release/privacidad.md"
 
 @Composable
 fun SupportScreen(
@@ -123,6 +124,23 @@ fun SupportScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.support_sponsors_button))
+            }
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = stringResource(R.string.support_privacy_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.support_privacy_body),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.support_privacy_button))
             }
             state.message?.let { message ->
                 Spacer(Modifier.height(12.dp))

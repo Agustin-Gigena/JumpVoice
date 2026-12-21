@@ -121,6 +121,8 @@ El APK gratuito muestra como máximo un banner compacto en la pantalla principal
 
 Las donaciones opcionales están disponibles mediante GitHub Sponsors. Las donaciones no desbloquean funciones digitales y son independientes de la compra premium.
 
+La pantalla **Apoyar a JumpVoice** también enlaza la política de privacidad, que explica cómo se tratan los datos del dispositivo, los anuncios y las compras.
+
 ## Solución de problemas
 
 | Síntoma | Qué revisar |

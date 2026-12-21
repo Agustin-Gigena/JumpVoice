@@ -215,6 +215,9 @@
     <string name="support_donation_title">Donar con GitHub Sponsors</string>
     <string name="support_donation_body">Las donaciones son opcionales y no desbloquean funciones. JumpVoice sigue siendo gratis con anuncios, y premium se compra mediante Google Play.</string>
     <string name="support_sponsors_button">Abrir GitHub Sponsors</string>
+    <string name="support_privacy_title">Privacidad</string>
+    <string name="support_privacy_body">Leé cómo JumpVoice trata los datos del dispositivo, los anuncios y las compras.</string>
+    <string name="support_privacy_button">Abrir política de privacidad</string>
     <string name="home_hero_title">Tu intercom para el grupo.</string>
     <string name="home_hero_body">Voz full-duplex para 2–4 motos. Sin cuentas, sin backend propio y sin relay TURN.</string>
     <string name="home_chip_nodes">2–4 nodos</string>
