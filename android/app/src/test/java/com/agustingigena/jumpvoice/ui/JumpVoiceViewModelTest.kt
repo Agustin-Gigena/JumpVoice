@@ -301,6 +301,22 @@ class JumpVoiceViewModelTest {
     }
 
     @Test
+    fun switchingHistoryGroupIsBlockedDuringActiveSession() = runTest {
+        val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
+        val controller = UiFakeController()
+        app.container = UiTestContainer(app, controller, UiFakeTriggers(), UiFakePermissions())
+        val viewModel = JumpVoiceViewModel(app)
+        advanceUntilIdle()
+
+        controller.statusFlow.value = SessionStatus(phase = SessionPhase.ACTIVE)
+        advanceUntilIdle()
+        viewModel.selectHistoryGroup("g1")
+        advanceUntilIdle()
+
+        assertEquals(app.getString(R.string.group_history_blocked), viewModel.state.value.error)
+    }
+
+    @Test
     fun repeatedActiveStatusDoesNotRestoreConsumedFallbackOffer() = runTest {
         val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
         val controller = UiFakeController()

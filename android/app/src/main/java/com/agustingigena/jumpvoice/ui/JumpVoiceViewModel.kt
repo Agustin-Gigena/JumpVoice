@@ -11,6 +11,7 @@ import com.agustingigena.jumpvoice.data.AudioSettings
 import com.agustingigena.jumpvoice.data.ChainSettings
 import com.agustingigena.jumpvoice.data.GroupInviteCodec
 import com.agustingigena.jumpvoice.data.MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS
+import com.agustingigena.jumpvoice.data.SavedGroup
 import com.agustingigena.jumpvoice.data.MAX_EXTRA_LATENCY_MS
 import com.agustingigena.jumpvoice.session.ArmResult
 import com.agustingigena.jumpvoice.session.AutoStartMode
@@ -41,6 +42,7 @@ data class AppState(
     val groupId: String? = null,
     val inviteCode: String? = null,
     val groupName: String? = null,
+    val groupHistory: List<SavedGroup> = emptyList(),
     val error: String? = null,
     val notice: String? = null,
     val transportNotice: String? = null,
@@ -93,6 +95,7 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                         } else {
                             null
                         },
+                        groupHistory = stored.groupHistory,
                         audioSettings = stored.audioSettings,
                     )
                 }
@@ -527,6 +530,54 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             store.clearGroup()
             _state.update { it.copy(groupId = null, inviteCode = null, groupName = null, error = null, notice = null) }
+        }
+    }
+
+    fun selectHistoryGroup(groupId: String) {
+        if (_state.value.session.phase == SessionPhase.ACTIVE) {
+            _state.update {
+                it.copy(
+                    error = getApplication<Application>().getString(R.string.group_history_blocked),
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(error = null, notice = null) }
+            val selected = store.selectGroup(groupId)
+            if (selected == null) {
+                _state.update {
+                    it.copy(
+                        error = getApplication<Application>().getString(R.string.group_history_error),
+                    )
+                }
+                return@launch
+            }
+            val name = selected.groupName?.takeIf { it.isNotBlank() }
+                ?: getApplication<Application>().getString(R.string.default_group_name)
+            _state.update {
+                it.copy(
+                    groupId = selected.groupId,
+                    inviteCode = selected.inviteCode,
+                    groupName = name,
+                    notice = getApplication<Application>().getString(R.string.group_entered, name),
+                )
+            }
+        }
+    }
+
+    fun removeHistoryGroup(groupId: String) {
+        if (_state.value.session.phase == SessionPhase.ACTIVE && groupId == _state.value.groupId) {
+            _state.update {
+                it.copy(
+                    error = getApplication<Application>().getString(R.string.group_history_blocked),
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(error = null, notice = null) }
+            store.removeGroup(groupId)
         }
     }
 }

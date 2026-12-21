@@ -29,7 +29,8 @@ From the home screen you can create a group or join one.
 - **Create group** generates a group ID and an invite code (`jv1...`). The invite is also drawn as a QR code.
 - **Copy** copies the invite code. You can also show the QR code to another phone.
 - **Join a group** accepts the code pasted into the text field or scanned with **Scan QR**. Scanning uses the rear camera and stays in portrait.
-- **Leave group** removes the saved group from this device. **New group** replaces the current group with a fresh key and invitation.
+- **Group history** keeps the groups you created or joined on this device, with invite codes encrypted. The group name is shown first and its ID appears as secondary text. **Switch** returns to an earlier group; **Remove** deletes it from history after confirmation.
+- **Leave group** clears the current group from the home card, but keeps it in **Group history** so you can return later. **New group** replaces the current group with a fresh key and invitation.
 
 <img src="../assets/user-guide/02-home-group-qr.png?v=5" alt="Home screen with invite QR" width="160">
 

@@ -6,6 +6,7 @@ data class SavedGroup(
     val groupId: String,
     val inviteCode: String,
     val groupName: String? = null,
+    val lastUsedAt: Long = 0L,
 )
 
 interface GroupProvider {

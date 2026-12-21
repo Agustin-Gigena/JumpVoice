@@ -41,6 +41,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -68,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.agustingigena.jumpvoice.BuildConfig
@@ -380,7 +382,9 @@ private fun HomeScreen(
     var joinCode by rememberSaveable { mutableStateOf("") }
     var showCreateGroupDialog by rememberSaveable { mutableStateOf(false) }
     var newGroupName by rememberSaveable { mutableStateOf("") }
+    var pendingRemoveGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     val defaultGroupName = stringResource(R.string.default_group_name)
+    val sessionActive = state.session.phase == SessionPhase.ACTIVE
     val openCreateGroupDialog = {
         newGroupName = defaultGroupName
         showCreateGroupDialog = true
@@ -586,6 +590,86 @@ private fun HomeScreen(
                 }
             }
 
+            if (state.groupHistory.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    text = stringResource(R.string.group_history_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (sessionActive) {
+                    Text(
+                        text = stringResource(R.string.group_history_blocked),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        state.groupHistory.forEachIndexed { index, group ->
+                            val isCurrent = group.groupId == state.groupId
+                            val groupName = group.groupName?.takeIf { it.isNotBlank() } ?: defaultGroupName
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = groupName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (isCurrent) {
+                                            Text(
+                                                text = stringResource(R.string.group_history_current),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = group.groupId,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontFamily = JumpVoiceMono,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (!isCurrent) {
+                                    TextButton(
+                                        onClick = { viewModel.selectHistoryGroup(group.groupId) },
+                                        enabled = !sessionActive,
+                                    ) {
+                                        Text(stringResource(R.string.group_history_switch))
+                                    }
+                                }
+                                TextButton(
+                                    onClick = { pendingRemoveGroupId = group.groupId },
+                                    enabled = !(sessionActive && isCurrent),
+                                ) {
+                                    Text(stringResource(R.string.group_history_remove))
+                                }
+                            }
+                            if (index < state.groupHistory.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
             state.notice?.let { notice ->
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -687,6 +771,45 @@ private fun HomeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCreateGroupDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+    pendingRemoveGroupId?.let { removingId ->
+        val isCurrent = removingId == state.groupId
+        val pendingName = state.groupHistory
+            .firstOrNull { it.groupId == removingId }
+            ?.groupName
+            ?.takeIf { it.isNotBlank() }
+            ?: defaultGroupName
+        AlertDialog(
+            onDismissRequest = { pendingRemoveGroupId = null },
+            title = { Text(stringResource(R.string.group_history_remove_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (isCurrent) {
+                            R.string.group_history_remove_current_body
+                        } else {
+                            R.string.group_history_remove_body
+                        },
+                        pendingName,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRemoveGroupId = null
+                        viewModel.removeHistoryGroup(removingId)
+                    },
+                ) {
+                    Text(stringResource(R.string.group_history_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoveGroupId = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },

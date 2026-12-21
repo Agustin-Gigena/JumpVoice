@@ -29,7 +29,8 @@ Desde la pantalla principal podés crear un grupo o unirte a uno.
 - **Crear grupo** genera un ID de grupo y un código de invitación (`jv1...`). La invitación también se dibuja como código QR.
 - **Copiar** copia el código de invitación. También podés mostrar el QR a otro teléfono.
 - **Unirse a un grupo** acepta el código pegado en el campo o escaneado con **Escanear QR**. El escáner usa la cámara trasera y queda en vertical.
-- **Salir del grupo** borra el grupo guardado de este dispositivo. **Nuevo grupo** reemplaza el grupo actual por una clave e invitación nuevas.
+- **Historial de grupos** guarda los grupos que creaste o a los que te uniste en este dispositivo, con los códigos de invitación cifrados. El nombre del grupo se muestra primero y su ID aparece como texto secundario. **Cambiar** vuelve a un grupo anterior; **Quitar** lo elimina del historial después de confirmar.
+- **Salir del grupo** limpia el grupo actual de la tarjeta principal, pero lo mantiene en el **Historial de grupos** para poder volver más tarde. **Nuevo grupo** reemplaza el grupo actual por una clave e invitación nuevas.
 
 <img src="../assets/user-guide/02-home-group-qr.png?v=5" alt="Pantalla principal con QR de invitación" width="160">
 

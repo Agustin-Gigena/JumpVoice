@@ -222,6 +222,15 @@
     <string name="home_chip_accounts">No accounts</string>
     <string name="group_section_title">Your group</string>
     <string name="group_empty_hint">Create a group and invite up to 3 riders with a QR code.</string>
+    <string name="group_history_title">Group history</string>
+    <string name="group_history_current">Current</string>
+    <string name="group_history_switch">Switch</string>
+    <string name="group_history_remove">Remove</string>
+    <string name="group_history_remove_title">Remove group from history?</string>
+    <string name="group_history_remove_body">The group \"%1$s\" will no longer appear in your history.</string>
+    <string name="group_history_remove_current_body">The group \"%1$s\" is your current group. Removing it will also leave it.</string>
+    <string name="group_history_blocked">Stop the voice session before changing the current group.</string>
+    <string name="group_history_error">Could not open that group. Try again.</string>
     <string name="participant_speaking">%1$s, speaking</string>
     <string name="speaking_label">Speaking: %1$s</string>
     <string name="local_fallback">You</string>

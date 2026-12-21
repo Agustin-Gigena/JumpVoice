@@ -222,6 +222,15 @@
     <string name="home_chip_accounts">Sin cuentas</string>
     <string name="group_section_title">Tu grupo</string>
     <string name="group_empty_hint">Creá un grupo e invitá hasta 3 motos con un código QR.</string>
+    <string name="group_history_title">Historial de grupos</string>
+    <string name="group_history_current">Actual</string>
+    <string name="group_history_switch">Cambiar</string>
+    <string name="group_history_remove">Quitar</string>
+    <string name="group_history_remove_title">¿Quitar grupo del historial?</string>
+    <string name="group_history_remove_body">El grupo \"%1$s\" dejará de aparecer en tu historial.</string>
+    <string name="group_history_remove_current_body">El grupo \"%1$s\" es tu grupo actual. Si lo quitás, también saldrás de él.</string>
+    <string name="group_history_blocked">Detené la sesión de voz antes de cambiar el grupo actual.</string>
+    <string name="group_history_error">No se pudo abrir ese grupo. Probá de nuevo.</string>
     <string name="participant_speaking">%1$s, hablando</string>
     <string name="speaking_label">Hablando: %1$s</string>
     <string name="local_fallback">Vos</string>

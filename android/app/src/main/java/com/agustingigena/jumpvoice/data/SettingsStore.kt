@@ -27,22 +27,35 @@ data class StoredSettings(
     val groupName: String? = null,
     val audioSettings: AudioSettings,
     val premiumOwned: Boolean = false,
+    val groupHistory: List<SavedGroup> = emptyList(),
 )
 
 class SettingsStore(
     private val context: Context,
     private val cipher: GroupCipher = GroupCipher(),
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     val settings: Flow<StoredSettings> = context.jumpVoiceDataStore.data.map { preferences ->
         val inviteCode = preferences[Keys.INVITE]?.let(cipher::decrypt)
+        val groupId = if (inviteCode != null) preferences[Keys.GROUP_ID] else null
+        val groupName = if (inviteCode != null) preferences[Keys.GROUP_NAME] else null
+        val currentGroup = if (groupId != null && inviteCode != null) {
+            SavedGroup(groupId, inviteCode, groupName)
+        } else {
+            null
+        }
+        val history = GroupHistoryCodec.withCurrent(
+            GroupHistoryCodec.decode(preferences[Keys.GROUP_HISTORY], cipher::decrypt),
+            currentGroup,
+        )
         StoredSettings(
             onboarded = preferences[Keys.ONBOARDED] ?: false,
             displayName = preferences[Keys.DISPLAY_NAME].orEmpty(),
             preset = AudioPreset.fromStorage(preferences[Keys.PRESET]),
             bufferMs = preferences[Keys.BUFFER_MS] ?: DEFAULT_BUFFER_MS,
-            groupId = if (inviteCode != null) preferences[Keys.GROUP_ID] else null,
+            groupId = groupId,
             inviteCode = inviteCode,
-            groupName = if (inviteCode != null) preferences[Keys.GROUP_NAME] else null,
+            groupName = groupName,
             audioSettings = AudioSettings(
                 extraLatencyMs = preferences[Keys.EXTRA_LATENCY_MS] ?: 0,
                 connectionAnnounceDelaySeconds = (
@@ -53,6 +66,7 @@ class SettingsStore(
                 playbackChain = preferences.readChain(CHAIN_PLAYBACK),
             ),
             premiumOwned = preferences[Keys.PREMIUM_OWNED] ?: false,
+            groupHistory = history,
         )
     }
 
@@ -97,6 +111,22 @@ class SettingsStore(
     suspend fun saveGroup(inviteCode: String, groupId: String, groupName: String? = null) {
         val encryptedInvite = cipher.encrypt(inviteCode)
         context.jumpVoiceDataStore.edit { preferences ->
+            val previousInvite = preferences[Keys.INVITE]?.let(cipher::decrypt)
+            val previousId = preferences[Keys.GROUP_ID]
+            val previousName = preferences[Keys.GROUP_NAME]
+            val previousCurrent = if (previousId != null && previousInvite != null) {
+                SavedGroup(previousId, previousInvite, previousName)
+            } else {
+                null
+            }
+            val history = GroupHistoryCodec.withCurrent(
+                GroupHistoryCodec.decode(preferences[Keys.GROUP_HISTORY], cipher::decrypt),
+                previousCurrent,
+            )
+            val updatedHistory = GroupHistoryCodec.upsert(
+                history,
+                SavedGroup(groupId, inviteCode, groupName, now()),
+            )
             preferences[Keys.INVITE] = encryptedInvite
             preferences[Keys.GROUP_ID] = groupId
             if (groupName != null) {
@@ -104,14 +134,73 @@ class SettingsStore(
             } else {
                 preferences.remove(Keys.GROUP_NAME)
             }
+            preferences[Keys.GROUP_HISTORY] = GroupHistoryCodec.encode(
+                updatedHistory,
+                cipher::encrypt,
+            )
         }
     }
 
     suspend fun clearGroup() {
         context.jumpVoiceDataStore.edit { preferences ->
+            val inviteCode = preferences[Keys.INVITE]?.let(cipher::decrypt)
+            val groupId = preferences[Keys.GROUP_ID]
+            val groupName = preferences[Keys.GROUP_NAME]
+            if (groupId != null && inviteCode != null) {
+                val current = SavedGroup(groupId, inviteCode, groupName)
+                val history = GroupHistoryCodec.withCurrent(
+                    GroupHistoryCodec.decode(preferences[Keys.GROUP_HISTORY], cipher::decrypt),
+                    current,
+                )
+                val updated = GroupHistoryCodec.upsert(
+                    history,
+                    current.copy(lastUsedAt = now()),
+                )
+                preferences[Keys.GROUP_HISTORY] = GroupHistoryCodec.encode(
+                    updated,
+                    cipher::encrypt,
+                )
+            }
             preferences.remove(Keys.INVITE)
             preferences.remove(Keys.GROUP_ID)
             preferences.remove(Keys.GROUP_NAME)
+        }
+    }
+
+    suspend fun selectGroup(groupId: String): SavedGroup? {
+        var selected: SavedGroup? = null
+        context.jumpVoiceDataStore.edit { preferences ->
+            val history = GroupHistoryCodec.decode(preferences[Keys.GROUP_HISTORY], cipher::decrypt)
+            val entry = history.firstOrNull { it.groupId == groupId } ?: return@edit
+            val updated = entry.copy(lastUsedAt = now())
+            selected = updated
+            preferences[Keys.INVITE] = cipher.encrypt(updated.inviteCode)
+            preferences[Keys.GROUP_ID] = updated.groupId
+            if (!updated.groupName.isNullOrBlank()) {
+                preferences[Keys.GROUP_NAME] = updated.groupName
+            } else {
+                preferences.remove(Keys.GROUP_NAME)
+            }
+            preferences[Keys.GROUP_HISTORY] = GroupHistoryCodec.encode(
+                GroupHistoryCodec.upsert(history, updated),
+                cipher::encrypt,
+            )
+        }
+        return selected
+    }
+
+    suspend fun removeGroup(groupId: String) {
+        context.jumpVoiceDataStore.edit { preferences ->
+            val history = GroupHistoryCodec.decode(preferences[Keys.GROUP_HISTORY], cipher::decrypt)
+            preferences[Keys.GROUP_HISTORY] = GroupHistoryCodec.encode(
+                history.filterNot { it.groupId == groupId },
+                cipher::encrypt,
+            )
+            if (preferences[Keys.GROUP_ID] == groupId) {
+                preferences.remove(Keys.INVITE)
+                preferences.remove(Keys.GROUP_ID)
+                preferences.remove(Keys.GROUP_NAME)
+            }
         }
     }
 
@@ -199,6 +288,7 @@ class SettingsStore(
         val INVITE = stringPreferencesKey("invite_encrypted")
         val GROUP_ID = stringPreferencesKey("group_id")
         val GROUP_NAME = stringPreferencesKey("group_name")
+        val GROUP_HISTORY = stringPreferencesKey("group_history")
         val EXTRA_LATENCY_MS = intPreferencesKey("audio_extra_latency_ms")
         val CONNECTION_ANNOUNCE_DELAY_SECONDS = intPreferencesKey("audio_connection_announce_delay_seconds")
         val PREMIUM_OWNED = booleanPreferencesKey("premium_owned")
