@@ -442,15 +442,13 @@ git commit -m "feat(android): add automatic transport fallback and notifications
 
 **Interfaces:**
 - Consume: `SessionStatus.transportFallback`, `internetFallbackOffer`, `connectedTransports`, `SessionPhase`.
-- Produce: `AppState.transportNotice: String?`, `AppState.openInternetP2p: Boolean`, `consumeInternetFallbackOpen()`; strings de fallback y estado de conexión; navegación a `InternetScreen`.
+- Produce: `AppState.transportNotice: String?`, `AppState.openInternetP2p: Boolean`, `consumeInternetFallbackOpen()`; strings de estado de conexión; navegación a `InternetScreen`.
 
 - [ ] **Paso 1: Agregar strings y camino de navegación**
 
-Agregar a `values/strings.xml`:
+Las strings `fallback_to_bluetooth`/`fallback_to_internet` ya fueron agregadas en la Tarea 3; agregar solo las de estado de conexión a `values/strings.xml`:
 
 ```xml
-<string name="fallback_to_bluetooth">No Wi-Fi Direct link. Trying Bluetooth.</string>
-<string name="fallback_to_internet">No local connection. Opening Internet P2P.</string>
 <string name="connection_status_connected">Connected · %1$s</string>
 <string name="connection_status_connecting">Connecting…</string>
 ```
@@ -458,8 +456,6 @@ Agregar a `values/strings.xml`:
 Agregar a `values-es/strings.xml`:
 
 ```xml
-<string name="fallback_to_bluetooth">Sin enlace Wi‑Fi Direct. Probando Bluetooth.</string>
-<string name="fallback_to_internet">Sin conexión local. Abriendo Internet P2P.</string>
 <string name="connection_status_connected">Conectado · %1$s</string>
 <string name="connection_status_connecting">Conectando…</string>
 ```
