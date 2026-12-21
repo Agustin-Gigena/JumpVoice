@@ -55,6 +55,7 @@ data class AppState(
     val handsFreeArmed: Boolean = false,
     val tapConfirmationAddress: String? = null,
     val internetOfferCode: String? = null,
+    val lastFallbackOfferCode: String? = null,
     val internetAnswerCode: String? = null,
     val internetState: String = "none",
     val internetBusy: Boolean = false,
@@ -111,7 +112,7 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                         val groupName = current.groupName
                             ?: app.getString(R.string.default_group_name)
                         val fallbackOffer = status.internetFallbackOffer
-                        val newFallbackOffer = fallbackOffer != null && fallbackOffer != current.internetOfferCode
+                        val newFallbackOffer = fallbackOffer != null && fallbackOffer != current.lastFallbackOfferCode
                         current.copy(
                             session = status,
                             notice = if (enteredGroup) {
@@ -120,6 +121,11 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                                 current.notice
                             },
                             transportNotice = fallbackNotice,
+                            lastFallbackOfferCode = if (newFallbackOffer) {
+                                fallbackOffer
+                            } else {
+                                current.lastFallbackOfferCode
+                            },
                             internetOfferCode = if (newFallbackOffer) fallbackOffer else current.internetOfferCode,
                             openInternetP2p = newFallbackOffer || current.openInternetP2p,
                         )
@@ -128,6 +134,7 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                             session = status,
                             transportNotice = null,
                             openInternetP2p = false,
+                            lastFallbackOfferCode = null,
                             internetOfferCode = null,
                             internetAnswerCode = null,
                             internetState = "none",
