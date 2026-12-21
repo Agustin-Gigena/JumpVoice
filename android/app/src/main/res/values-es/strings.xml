@@ -222,4 +222,8 @@
     <string name="home_chip_accounts">Sin cuentas</string>
     <string name="group_section_title">Tu grupo</string>
     <string name="group_empty_hint">Creá un grupo e invitá hasta 3 motos con un código QR.</string>
+    <string name="participant_speaking">%1$s, hablando</string>
+    <string name="speaking_label">Hablando: %1$s</string>
+    <string name="local_fallback">Vos</string>
+    <string name="node_fallback">Nodo %1$s</string>
 </resources>

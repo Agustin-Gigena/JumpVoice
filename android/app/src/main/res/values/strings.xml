@@ -222,4 +222,8 @@
     <string name="home_chip_accounts">No accounts</string>
     <string name="group_section_title">Your group</string>
     <string name="group_empty_hint">Create a group and invite up to 3 riders with a QR code.</string>
+    <string name="participant_speaking">%1$s, speaking</string>
+    <string name="speaking_label">Speaking: %1$s</string>
+    <string name="local_fallback">You</string>
+    <string name="node_fallback">Node %1$s</string>
 </resources>

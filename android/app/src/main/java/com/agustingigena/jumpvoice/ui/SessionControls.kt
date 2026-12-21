@@ -57,6 +57,12 @@ fun SessionControls(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (state.session.phase == SessionPhase.ACTIVE) {
+                ParticipantAvatars(
+                    participants = state.session.participants,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
             Spacer(Modifier.height(8.dp))
             if (state.session.phase == SessionPhase.ACTIVE) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
