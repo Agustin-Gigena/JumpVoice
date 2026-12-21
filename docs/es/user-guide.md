@@ -54,15 +54,13 @@ Los enlaces Bluetooth usan BLE L2CAP CoC y requieren Bluetooth encendido y permi
 
 ### Internet P2P
 
-El transporte por internet es directo, sin cuentas ni relay TURN. Cuando los dos teléfonos están en el mismo grupo y tienen una sesión activa, se emparejan automáticamente usando solo el código de grupo/sesión; no hay que intercambiar códigos de oferta/respuesta adicionales:
-
-<img src="../assets/user-guide/08-internet-p2p.png?v=5" alt="Pantalla de Internet P2P" width="160">
+El transporte por internet es directo, sin cuentas ni relay TURN. Cuando los dos teléfonos están en el mismo grupo y tienen una sesión activa, se emparejan automáticamente usando solo el código de grupo/sesión; no hay que intercambiar códigos de oferta/respuesta ni tocar ningún botón:
 
 1. Los dos participantes inician una sesión con el mismo código de invitación del grupo.
-2. JumpVoice intenta Wi-Fi Direct, después Bluetooth y abre Internet P2P automáticamente al vencer el tiempo de espera local.
+2. JumpVoice intenta Wi-Fi Direct, después Bluetooth y activa Internet P2P automáticamente al vencer el tiempo de espera local.
 3. Cada teléfono deriva el mismo topic secreto de rendezvous desde la clave del grupo e intercambia códigos WebRTC de oferta/respuesta cifrados mediante un servicio público de señalización (`ntfy.sh`). El audio viaja directo entre los teléfonos con direcciones obtenidas por STUN.
 
-Los códigos y QR de oferta/respuesta de la pantalla Internet P2P quedan disponibles como respaldo manual de diagnóstico.
+La pantalla Ajustes → Internet P2P solo muestra el estado del enlace; el emparejamiento no requiere crear ofertas ni escanear códigos.
 
 Si las redes impiden una ruta directa, JumpVoice informa el enlace de internet como no disponible en lugar de relayar audio por un servidor de terceros. Cuando los teléfonos están cerca, Wi-Fi Direct o Bluetooth local siguen disponibles.
 

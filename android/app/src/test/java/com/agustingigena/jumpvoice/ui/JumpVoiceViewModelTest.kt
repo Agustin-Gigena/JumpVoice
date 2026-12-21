@@ -59,7 +59,6 @@ private class UiFakeController : SessionController {
     override suspend fun confirmTrigger(address: String): ConfirmResult { calls += "confirm:$address"; return confirmResult }
     override suspend fun startManualSession(): Boolean = true
     override suspend fun stopSession() { calls += "stop" }
-    override suspend fun startInternetOffer(): String { calls += "offer"; return "user-offer" }
     override suspend fun setMuted(muted: Boolean) = Unit
     override suspend fun toggleMute() = Unit
     override suspend fun onScoLost() = Unit
@@ -271,7 +270,7 @@ class JumpVoiceViewModelTest {
     }
 
     @Test
-    fun internetFallbackShowsNoticeOpensInternetOnceAndClearsOnStop() = runTest {
+    fun internetFallbackShowsNoticeWithoutManualUiAndClearsOnStop() = runTest {
         val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
         val controller = UiFakeController()
         app.container = UiTestContainer(app, controller, UiFakeTriggers(), UiFakePermissions())
@@ -281,24 +280,19 @@ class JumpVoiceViewModelTest {
         controller.statusFlow.value = SessionStatus(
             phase = SessionPhase.ACTIVE,
             transportFallback = TransportFallback.TO_INTERNET,
-            internetFallbackOffer = "offer-code",
             connectedTransports = setOf(ConnectionTransport.INTERNET),
         )
         advanceUntilIdle()
 
         assertEquals(app.getString(R.string.fallback_to_internet), viewModel.state.value.transportNotice)
-        assertTrue(viewModel.state.value.openInternetP2p)
-        assertEquals("offer-code", viewModel.state.value.internetOfferCode)
         assertEquals(setOf(ConnectionTransport.INTERNET), viewModel.state.value.session.connectedTransports)
-        viewModel.consumeInternetFallbackOpen()
-        assertFalse(viewModel.state.value.openInternetP2p)
+        assertTrue(controller.calls.isEmpty())
 
         controller.statusFlow.value = SessionStatus()
         advanceUntilIdle()
 
         assertEquals(null, viewModel.state.value.transportNotice)
-        assertFalse(viewModel.state.value.openInternetP2p)
-        assertEquals(null, viewModel.state.value.internetOfferCode)
+        assertEquals("none", viewModel.state.value.internetState)
     }
 
     @Test
@@ -342,35 +336,4 @@ class JumpVoiceViewModelTest {
         assertEquals(app.getString(R.string.group_history_blocked), viewModel.state.value.error)
     }
 
-    @Test
-    fun repeatedActiveStatusDoesNotRestoreConsumedFallbackOffer() = runTest {
-        val app = ApplicationProvider.getApplicationContext<JumpVoiceApplication>()
-        val controller = UiFakeController()
-        app.container = UiTestContainer(app, controller, UiFakeTriggers(), UiFakePermissions())
-        val viewModel = JumpVoiceViewModel(app)
-        advanceUntilIdle()
-
-        val activeStatus = SessionStatus(
-            phase = SessionPhase.ACTIVE,
-            transportFallback = TransportFallback.TO_INTERNET,
-            internetFallbackOffer = "fallback-offer",
-            connectedTransports = setOf(ConnectionTransport.INTERNET),
-        )
-        controller.statusFlow.value = activeStatus
-        advanceUntilIdle()
-        viewModel.consumeInternetFallbackOpen()
-        viewModel.startInternetOffer()
-        advanceUntilIdle()
-
-        assertEquals("user-offer", viewModel.state.value.internetOfferCode)
-        assertFalse(viewModel.state.value.openInternetP2p)
-
-        controller.statusFlow.value = activeStatus.copy(
-            connectedTransports = setOf(ConnectionTransport.INTERNET, ConnectionTransport.WIFI_DIRECT),
-        )
-        advanceUntilIdle()
-
-        assertFalse(viewModel.state.value.openInternetP2p)
-        assertEquals("user-offer", viewModel.state.value.internetOfferCode)
-    }
 }

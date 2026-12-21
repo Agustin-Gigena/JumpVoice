@@ -149,12 +149,6 @@ fun JumpVoiceApp(
             viewModel.acceptPendingConfirmation()
         }
     }
-    LaunchedEffect(state.openInternetP2p) {
-        if (state.openInternetP2p) {
-            viewModel.consumeInternetFallbackOpen()
-            route = "internet"
-        }
-    }
 
     val sessionActive = state.session.phase == SessionPhase.ACTIVE
     val onboardingVisible = !state.loading && !state.onboarded

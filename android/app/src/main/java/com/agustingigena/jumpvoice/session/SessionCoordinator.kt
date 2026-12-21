@@ -152,23 +152,6 @@ class SessionCoordinator(
         if (triggerRepository.getHandsFreeArmed()) notifications.postBootReminder()
     }
 
-    override suspend fun startInternetOffer(): String = withContext(ioDispatcher) {
-        val core = mutex.withLock { activeCore } ?: error("no active session")
-        core.startInternetOffer()
-    }
-
-    override suspend fun acceptInternetOffer(offerCode: String): String = withContext(ioDispatcher) {
-        val core = mutex.withLock { activeCore } ?: error("no active session")
-        core.acceptInternetOffer(offerCode)
-    }
-
-    override suspend fun acceptInternetAnswer(answerCode: String) {
-        withContext(ioDispatcher) {
-            val core = mutex.withLock { activeCore } ?: error("no active session")
-            core.acceptInternetAnswer(answerCode)
-        }
-    }
-
     override suspend fun internetState(): String = withContext(ioDispatcher) {
         val core = mutex.withLock { activeCore } ?: return@withContext "none"
         core.internetState()
@@ -482,10 +465,7 @@ class SessionCoordinator(
                     publish()
                 }
                 if (localConnected && _status.value.transportFallback != null) {
-                    _status.value = _status.value.copy(
-                        transportFallback = null,
-                        internetFallbackOffer = null,
-                    )
+                    _status.value = _status.value.copy(transportFallback = null)
                     publish()
                 }
                 if (internetConnected && internetPairing != null) {
@@ -539,10 +519,7 @@ class SessionCoordinator(
         } ?: return
         mutex.withLock {
             if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
-            _status.value = _status.value.copy(
-                transportFallback = TransportFallback.TO_INTERNET,
-                internetFallbackOffer = code,
-            )
+            _status.value = _status.value.copy(transportFallback = TransportFallback.TO_INTERNET)
             announceLocked { audioCue.playTransportFallback(TransportFallback.TO_INTERNET) }
             internetPairing?.close()
             internetPairing = InternetPairing(
@@ -600,7 +577,6 @@ class SessionCoordinator(
             transportStates = transportStates.toMap(),
             participants = if (active) _status.value.participants else emptyList(),
             transportFallback = if (active) _status.value.transportFallback else null,
-            internetFallbackOffer = if (active) _status.value.internetFallbackOffer else null,
             connectedTransports = if (active) connectedTransports else emptySet(),
         )
     }

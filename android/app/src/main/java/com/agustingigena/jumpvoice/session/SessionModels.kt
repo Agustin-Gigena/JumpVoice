@@ -41,6 +41,5 @@ data class SessionStatus(
     val transportStates: Map<LinkKind, TransportState> = emptyMap(),
     val participants: List<ParticipantInfo> = emptyList(),
     val transportFallback: TransportFallback? = null,
-    val internetFallbackOffer: String? = null,
     val connectedTransports: Set<ConnectionTransport> = emptySet(),
 )

@@ -49,7 +49,6 @@ data class AppState(
     val errorConsentPromptPending: Boolean = false,
     val notice: String? = null,
     val transportNotice: String? = null,
-    val openInternetP2p: Boolean = false,
     val audioSettings: AudioSettings = AudioSettings(),
     val session: SessionStatus = SessionStatus(),
     val triggers: List<BluetoothTrigger> = emptyList(),
@@ -59,11 +58,7 @@ data class AppState(
     val audioCaptureEnabled: Boolean = false,
     val handsFreeArmed: Boolean = false,
     val tapConfirmationAddress: String? = null,
-    val internetOfferCode: String? = null,
-    val lastFallbackOfferCode: String? = null,
-    val internetAnswerCode: String? = null,
     val internetState: String = "none",
-    val internetBusy: Boolean = false,
     val updaterEnabled: Boolean = true,
     val currentVersion: String = BuildConfig.VERSION_NAME,
     val updateChecking: Boolean = false,
@@ -124,8 +119,6 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                         val enteredGroup = current.session.phase != SessionPhase.ACTIVE
                         val groupName = current.groupName
                             ?: app.getString(R.string.default_group_name)
-                        val fallbackOffer = status.internetFallbackOffer
-                        val newFallbackOffer = fallbackOffer != null && fallbackOffer != current.lastFallbackOfferCode
                         current.copy(
                             session = status,
                             notice = if (enteredGroup) {
@@ -134,24 +127,12 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                                 current.notice
                             },
                             transportNotice = fallbackNotice,
-                            lastFallbackOfferCode = if (newFallbackOffer) {
-                                fallbackOffer
-                            } else {
-                                current.lastFallbackOfferCode
-                            },
-                            internetOfferCode = if (newFallbackOffer) fallbackOffer else current.internetOfferCode,
-                            openInternetP2p = newFallbackOffer || current.openInternetP2p,
                         )
                     } else {
                         current.copy(
                             session = status,
                             transportNotice = null,
-                            openInternetP2p = false,
-                            lastFallbackOfferCode = null,
-                            internetOfferCode = null,
-                            internetAnswerCode = null,
                             internetState = "none",
-                            internetBusy = false,
                         )
                     }
                 }
@@ -397,85 +378,6 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
             val state = runCatching { container.sessionController.internetState() }.getOrDefault("none")
             _state.update { it.copy(internetState = state) }
         }
-    }
-
-    fun startInternetOffer() {
-        viewModelScope.launch {
-            _state.update {
-                it.copy(
-                    internetBusy = true,
-                    internetOfferCode = null,
-                    internetAnswerCode = null,
-                    error = null,
-                )
-            }
-            try {
-                val code = container.sessionController.startInternetOffer()
-                _state.update { it.copy(internetBusy = false, internetOfferCode = code) }
-            } catch (_: Exception) {
-                _state.update {
-                    it.copy(
-                        internetBusy = false,
-                        error = getApplication<Application>().getString(R.string.error_internet),
-                    )
-                }
-            }
-        }
-    }
-
-    fun acceptInternetOffer(offerCode: String) {
-        val trimmed = offerCode.trim()
-        if (trimmed.isEmpty()) return
-        viewModelScope.launch {
-            _state.update {
-                it.copy(
-                    internetBusy = true,
-                    internetOfferCode = null,
-                    internetAnswerCode = null,
-                    error = null,
-                )
-            }
-            try {
-                val code = container.sessionController.acceptInternetOffer(trimmed)
-                _state.update { it.copy(internetBusy = false, internetAnswerCode = code) }
-            } catch (_: Exception) {
-                _state.update {
-                    it.copy(
-                        internetBusy = false,
-                        error = getApplication<Application>().getString(R.string.error_internet),
-                    )
-                }
-            }
-        }
-    }
-
-    fun acceptInternetAnswer(answerCode: String) {
-        val trimmed = answerCode.trim()
-        if (trimmed.isEmpty()) return
-        viewModelScope.launch {
-            _state.update { it.copy(internetBusy = true, error = null) }
-            try {
-                container.sessionController.acceptInternetAnswer(trimmed)
-                _state.update { it.copy(internetBusy = false) }
-            } catch (_: Exception) {
-                _state.update {
-                    it.copy(
-                        internetBusy = false,
-                        error = getApplication<Application>().getString(R.string.error_internet),
-                    )
-                }
-            }
-        }
-    }
-
-    fun clearInternetCodes() {
-        _state.update {
-            it.copy(internetOfferCode = null, internetAnswerCode = null, error = null)
-        }
-    }
-
-    fun consumeInternetFallbackOpen() {
-        _state.update { it.copy(openInternetP2p = false) }
     }
 
     fun acceptPendingConfirmation() {

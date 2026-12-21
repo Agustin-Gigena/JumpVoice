@@ -54,15 +54,13 @@ Bluetooth links use BLE L2CAP CoC and require Bluetooth turned on plus Nearby de
 
 ### Internet P2P
 
-Internet transport is direct, account-free and has no TURN relay. When both phones are in the same group and have an active session, they pair automatically using only the group/session code; there is no extra offer/answer code to exchange:
-
-<img src="../assets/user-guide/08-internet-p2p.png?v=5" alt="Internet P2P screen" width="160">
+Internet transport is direct, account-free and has no TURN relay. When both phones are in the same group and have an active session, they pair automatically using only the group/session code; there is no extra offer/answer code to exchange and no button to tap:
 
 1. Both participants start a session with the same group invitation code.
-2. JumpVoice tries Wi-Fi Direct, then Bluetooth, and opens Internet P2P automatically after the local timeout.
+2. JumpVoice tries Wi-Fi Direct, then Bluetooth, and activates Internet P2P automatically after the local timeout.
 3. Each phone derives the same secret rendezvous topic from the group key and exchanges encrypted WebRTC offer/answer codes through a public signaling service (`ntfy.sh`). Audio travels directly between the phones with STUN-discovered addresses.
 
-The offer/answer codes and QR controls on the Internet P2P screen remain available as a manual diagnostic fallback.
+The Settings → Internet P2P screen only shows the link status; pairing never requires creating offers or scanning codes.
 
 If the networks prevent a direct route, JumpVoice reports the internet link as unavailable instead of relaying audio through a third-party server. Local Wi-Fi Direct or Bluetooth can still be used when the phones are near each other.
 

@@ -25,9 +25,6 @@ interface SessionController {
     suspend fun toggleMute()
     suspend fun onScoLost()
     suspend fun onBootCompleted()
-    suspend fun startInternetOffer(): String = error("Internet links are not supported")
-    suspend fun acceptInternetOffer(offerCode: String): String = error("Internet links are not supported")
-    suspend fun acceptInternetAnswer(answerCode: String) = Unit
     suspend fun internetState(): String = "none"
 }
 

@@ -17,7 +17,6 @@ import kotlinx.coroutines.test.runTest
 import java.io.Closeable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -577,7 +576,7 @@ class SessionCoordinatorTest {
     }
 
     @Test
-    fun manualInternetOfferIsNotReplacedByAutomaticFallback() = runTest {
+    fun activeInternetLinkIsNotReplacedByAutomaticFallback() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.internetStateValue = "connecting"
@@ -587,7 +586,6 @@ class SessionCoordinatorTest {
         assertEquals(0, f.cores.core.internetOffers)
         assertFalse(f.cue.fallbackEvents.contains(TransportFallback.TO_INTERNET))
         assertTrue(f.coordinator.status.value.transportFallback != TransportFallback.TO_INTERNET)
-        assertEquals(null, f.coordinator.status.value.internetFallbackOffer)
     }
 
     @Test
@@ -620,7 +618,7 @@ class SessionCoordinatorTest {
     }
 
     @Test
-    fun fallbackOpensInternetOnceAndQueuesTextOffer() = runTest {
+    fun fallbackStartsInternetOnceAutomatically() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         assertTrue(f.coordinator.startManualSession())
@@ -628,7 +626,6 @@ class SessionCoordinatorTest {
         runCurrent()
         assertEquals(1, f.cores.core.internetOffers)
         assertEquals(TransportFallback.TO_INTERNET, f.coordinator.status.value.transportFallback)
-        assertNotNull(f.coordinator.status.value.internetFallbackOffer)
     }
 
     @Test
