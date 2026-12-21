@@ -90,23 +90,24 @@ private class UniffiSessionCore(
         }.toSet()
 
     override fun updateAudioSettings(settings: AudioSettings) {
-        session.updateAudioSettings(
-            FfiAudioSettings(
-                preset = when (startConfig.preset) {
-                    AudioPreset.LATENCY -> FfiAudioPreset.LATENCY
-                    AudioPreset.BALANCED -> FfiAudioPreset.BALANCED
-                    AudioPreset.QUALITY -> FfiAudioPreset.QUALITY
-                },
-                deviceBufferMs = startConfig.bufferMs.toUInt(),
-                extraLatencyMs = settings.extraLatencyMs.toUInt(),
-                micChain = settings.micChain.toFfi(),
-                playbackChain = settings.playbackChain.toFfi(),
-            ),
-        )
+        session.updateAudioSettings(settings.toFfiSettings(startConfig.preset, startConfig.bufferMs))
     }
 
     override fun stop() = session.stop()
 }
+
+internal fun AudioSettings.toFfiSettings(preset: AudioPreset, bufferMs: Int): FfiAudioSettings =
+    FfiAudioSettings(
+        preset = when (preset) {
+            AudioPreset.LATENCY -> FfiAudioPreset.LATENCY
+            AudioPreset.BALANCED -> FfiAudioPreset.BALANCED
+            AudioPreset.QUALITY -> FfiAudioPreset.QUALITY
+        },
+        deviceBufferMs = bufferMs.toUInt(),
+        extraLatencyMs = extraLatencyMs.toUInt(),
+        micChain = micChain.toFfi(),
+        playbackChain = playbackChain.toFfi(),
+    )
 
 private fun ChainSettings.toFfi(): FfiChainParams = FfiChainParams(
     gain = FfiGainParams(gainDb = gainDb),

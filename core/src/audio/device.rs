@@ -621,7 +621,9 @@ mod android {
             .set_frames_per_callback(frames)
             .set_buffer_capacity_in_frames(frames.saturating_mul(2))
             .set_performance_mode(PerformanceMode::LowLatency)
-            .set_input_preset(InputPreset::VoiceCommunication)
+            // Some Samsung devices apply heavy attenuation (about 35 dB) to
+            // VOICE_COMMUNICATION input; use the raw microphone preset.
+            .set_input_preset(InputPreset::Generic)
             .set_callback(CaptureCallback {
                 producer: capture_producer,
                 stats: stats.clone(),

@@ -191,7 +191,7 @@ private class Fixture(
         triggerRepository = triggers,
         groupProvider = groups,
         settingsSource = object : SessionSettingsSource {
-            override suspend fun current() = SessionPreferences(
+            override suspend fun current(deviceAddress: String?) = SessionPreferences(
                 "Rider",
                 AudioPreset.BALANCED,
                 20,

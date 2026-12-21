@@ -88,9 +88,21 @@ When the configured intercom disconnects, the session stops and the microphone i
 - **Device buffer** — 5–100 ms. Lower values reduce delay but increase the risk of underruns.
 - **Advanced settings** — opens the microphone/playback chains and extra latency.
 
+### Microphone and sound test
+
+After the first onboarding, when a device configured as a Bluetooth trigger connects for the first time, and from **Settings → Microphone and sound test**, JumpVoice opens a guided test:
+
+1. Say a phrase three times in your normal voice, about one hand away from the microphone.
+2. JumpVoice measures the actual capture level using the same audio path as a session and calculates the microphone gain.
+3. Three beeps play to check sound output.
+
+You can tap **Skip and use defaults** at any time. When finished, the calculated gain is saved in the profile for the device used for the test.
+
 ### Advanced
 
 <img src="../assets/user-guide/04-advanced-audio.png?v=5" alt="Advanced audio settings" width="160">
+
+Gain, equalizer, effects, extra latency and connection announcement are saved in **separate audio profiles per device**. Under **Advanced settings → Audio profile**, choose **Phone (no device)** for the built-in microphone or a paired Bluetooth device for its profile. Sessions started by a Bluetooth trigger load that device's profile; sessions without a device use the built-in profile.
 
 The advanced screen has separate **Microphone** and **Playback** tabs. Each chain has the same fixed processing order:
 

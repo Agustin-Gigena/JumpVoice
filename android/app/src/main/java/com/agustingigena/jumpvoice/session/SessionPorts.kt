@@ -60,7 +60,7 @@ data class SessionPreferences(
 )
 
 interface SessionSettingsSource {
-    suspend fun current(): SessionPreferences
+    suspend fun current(deviceAddress: String? = null): SessionPreferences
 }
 
 interface TransportAdapter {

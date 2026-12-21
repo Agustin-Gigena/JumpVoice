@@ -120,7 +120,7 @@ fun JumpVoiceApp(
     var showSupport by rememberSaveable { mutableStateOf(false) }
     var permissionsVisible by rememberSaveable { mutableStateOf(false) }
     var dismissedUpdateTag by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = route != "home" || showSupport) {
+    BackHandler(enabled = (route != "home" && route != "audio_test") || showSupport) {
         when {
             showSupport -> showSupport = false
             else -> route = when (route) {
@@ -147,6 +147,22 @@ fun JumpVoiceApp(
     LaunchedEffect(state.tapConfirmationAddress, state.audioCaptureEnabled) {
         if (state.tapConfirmationAddress != null && state.audioCaptureEnabled) {
             viewModel.acceptPendingConfirmation()
+        }
+    }
+    LaunchedEffect(
+        state.pendingAudioTest,
+        state.onboarded,
+        state.loading,
+        state.session.phase,
+        showSupport,
+    ) {
+        if (!state.loading &&
+            state.onboarded &&
+            !showSupport &&
+            state.pendingAudioTest &&
+            state.session.phase != SessionPhase.ACTIVE
+        ) {
+            route = "audio_test"
         }
     }
 
@@ -189,6 +205,7 @@ fun JumpVoiceApp(
             onOpenAdvanced = { route = "advanced" },
             onOpenTriggers = { route = "triggers" },
             onOpenInternet = { route = "internet" },
+            onOpenAudioTest = viewModel::requestAudioTest,
             onOpenSupport = { showSupport = true },
             onRequestPermissions = requestPermissions,
         )
@@ -207,6 +224,12 @@ fun JumpVoiceApp(
             state = state,
             viewModel = viewModel,
             onBack = { route = "settings" },
+        )
+        route == "audio_test" -> AudioTestScreen(
+            state = state,
+            viewModel = viewModel,
+            onClose = { route = "home" },
+            onRequestPermissions = requestPermissions,
         )
         else -> HomeScreen(
             state,

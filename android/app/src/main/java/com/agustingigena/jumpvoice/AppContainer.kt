@@ -89,13 +89,24 @@ open class AppContainer(
 
     open val settingsSource: SessionSettingsSource by lazy {
         object : SessionSettingsSource {
-            override suspend fun current(): SessionPreferences {
+            override suspend fun current(deviceAddress: String?): SessionPreferences {
                 val settings = settingsStore.settings.first()
+                val connectedTrigger = runCatching {
+                    triggerRepository.triggers.first().firstOrNull { trigger ->
+                        trigger.enabled && pairedDeviceSource.isConnected(trigger.deviceAddress)
+                    }?.deviceAddress
+                }.getOrNull()
+                val connectedBonded = runCatching {
+                    pairedDeviceSource.bondedDevices().firstOrNull { device ->
+                        pairedDeviceSource.isConnected(device.first)
+                    }?.first
+                }.getOrNull()
+                val profileAddress = deviceAddress ?: connectedTrigger ?: connectedBonded
                 return SessionPreferences(
                     displayName = settings.displayName,
                     preset = settings.preset,
                     bufferMs = settings.bufferMs,
-                    audioSettings = settings.audioSettings,
+                    audioSettings = settingsStore.audioSettingsFor(profileAddress),
                 )
             }
         }

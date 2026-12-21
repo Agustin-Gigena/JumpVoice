@@ -33,6 +33,9 @@ class BluetoothTriggerReceiver : BroadcastReceiver() {
         container.scope.launch {
             try {
                 if (action == BluetoothDevice.ACTION_ACL_CONNECTED) {
+                    if (container.triggerRepository.findEnabled(address) != null) {
+                        container.settingsStore.markPendingAudioTestDevice(address)
+                    }
                     container.sessionController.onTriggerConnected(address)
                 } else {
                     container.sessionController.onTriggerDisconnected(address)

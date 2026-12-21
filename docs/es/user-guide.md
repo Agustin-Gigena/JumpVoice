@@ -88,9 +88,21 @@ Cuando el intercomunicador configurado se desconecta, la sesión se detiene y el
 - **Búfer del dispositivo** — 5–100 ms. Valores más bajos reducen la demora pero aumentan el riesgo de underruns.
 - **Ajustes avanzados** — abre las cadenas de micrófono/reproducción y la latencia extra.
 
+### Prueba de micrófono y sonido
+
+Al completar el primer onboarding, al conectar por primera vez un dispositivo Bluetooth configurado como disparador y desde **Ajustes → Prueba de micrófono y sonido** se abre una prueba guiada:
+
+1. Decí una frase tres veces, a voz normal y a una mano del micrófono.
+2. JumpVoice mide el nivel real de captura con la misma ruta de audio que usa la sesión y calcula la ganancia del micrófono.
+3. Se reproducen tres pitidos para comprobar la salida de sonido.
+
+Podés tocar **Omitir y usar valores por defecto** en cualquier momento. Al finalizar, la ganancia calculada se guarda en el perfil del dispositivo con el que se hizo la prueba.
+
 ### Avanzados
 
 <img src="../assets/user-guide/04-advanced-audio.png?v=5" alt="Ajustes avanzados de audio" width="160">
+
+La ganancia, la ecualización, los efectos, la latencia extra y el aviso de conexión se guardan en **perfiles de audio separados por dispositivo**. En **Ajustes avanzados → Perfil de audio** elegí **Teléfono (sin dispositivo)** para el micrófono integrado o un dispositivo Bluetooth emparejado para su perfil. Las sesiones iniciadas por un trigger Bluetooth cargan el perfil de ese dispositivo; las sesiones sin dispositivo usan el perfil integrado.
 
 La pantalla avanzada tiene pestañas separadas de **Micrófono** y **Reproducción**. Cada cadena respeta este orden fijo:
 

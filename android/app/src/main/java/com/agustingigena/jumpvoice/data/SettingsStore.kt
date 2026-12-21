@@ -9,8 +9,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.jumpVoiceDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -28,6 +30,9 @@ data class StoredSettings(
     val audioSettings: AudioSettings,
     val premiumOwned: Boolean = false,
     val groupHistory: List<SavedGroup> = emptyList(),
+    val audioTestDone: Boolean = false,
+    val calibratedDevices: Set<String> = emptySet(),
+    val pendingAudioTestDevice: String? = null,
 )
 
 class SettingsStore(
@@ -56,17 +61,12 @@ class SettingsStore(
             groupId = groupId,
             inviteCode = inviteCode,
             groupName = groupName,
-            audioSettings = AudioSettings(
-                extraLatencyMs = preferences[Keys.EXTRA_LATENCY_MS] ?: 0,
-                connectionAnnounceDelaySeconds = (
-                    preferences[Keys.CONNECTION_ANNOUNCE_DELAY_SECONDS]
-                        ?: DEFAULT_CONNECTION_ANNOUNCE_DELAY_SECONDS
-                    ).coerceIn(0, MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS),
-                micChain = preferences.readChain(CHAIN_MIC),
-                playbackChain = preferences.readChain(CHAIN_PLAYBACK),
-            ),
+            audioSettings = preferences.readAudioSettings(null),
             premiumOwned = preferences[Keys.PREMIUM_OWNED] ?: false,
             groupHistory = history,
+            audioTestDone = preferences[Keys.AUDIO_TEST_DONE] ?: false,
+            calibratedDevices = preferences[Keys.AUDIO_TESTED_DEVICES] ?: emptySet(),
+            pendingAudioTestDevice = preferences[Keys.PENDING_AUDIO_TEST_DEVICE],
         )
     }
 
@@ -90,22 +90,64 @@ class SettingsStore(
         context.jumpVoiceDataStore.edit { it[Keys.BUFFER_MS] = clamped }
     }
 
-    suspend fun setAudioSettings(settings: AudioSettings) {
+    suspend fun audioSettingsFor(deviceAddress: String?): AudioSettings {
+        val prefix = profilePrefix(deviceAddress)
+        return context.jumpVoiceDataStore.data.first().readAudioSettings(prefix)
+    }
+
+    suspend fun setAudioSettings(settings: AudioSettings, deviceAddress: String? = null) {
+        val prefix = profilePrefix(deviceAddress)
         context.jumpVoiceDataStore.edit { preferences ->
-            preferences[Keys.EXTRA_LATENCY_MS] =
-                settings.extraLatencyMs.coerceIn(0, MAX_EXTRA_LATENCY_MS)
-            preferences[Keys.CONNECTION_ANNOUNCE_DELAY_SECONDS] =
-                settings.connectionAnnounceDelaySeconds.coerceIn(
-                    0,
-                    MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS,
-                )
-            preferences.writeChain(CHAIN_MIC, settings.micChain)
-            preferences.writeChain(CHAIN_PLAYBACK, settings.playbackChain)
+            if (prefix == null) {
+                preferences[Keys.EXTRA_LATENCY_MS] =
+                    settings.extraLatencyMs.coerceIn(0, MAX_EXTRA_LATENCY_MS)
+                preferences[Keys.CONNECTION_ANNOUNCE_DELAY_SECONDS] =
+                    settings.connectionAnnounceDelaySeconds.coerceIn(
+                        0,
+                        MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS,
+                    )
+                preferences.writeChain(CHAIN_MIC, settings.micChain)
+                preferences.writeChain(CHAIN_PLAYBACK, settings.playbackChain)
+            } else {
+                preferences[intPreferencesKey("${prefix}_extra_latency_ms")] =
+                    settings.extraLatencyMs.coerceIn(0, MAX_EXTRA_LATENCY_MS)
+                preferences[intPreferencesKey("${prefix}_connection_announce_delay_seconds")] =
+                    settings.connectionAnnounceDelaySeconds.coerceIn(
+                        0,
+                        MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS,
+                    )
+                preferences.writeChain("${prefix}_mic", settings.micChain)
+                preferences.writeChain("${prefix}_playback", settings.playbackChain)
+            }
         }
     }
 
     suspend fun setPremiumOwned(owned: Boolean) {
         context.jumpVoiceDataStore.edit { it[Keys.PREMIUM_OWNED] = owned }
+    }
+
+    suspend fun markPendingAudioTestDevice(address: String) {
+        val key = address.trim().uppercase()
+        if (key.isEmpty()) return
+        context.jumpVoiceDataStore.edit { preferences ->
+            val tested = preferences[Keys.AUDIO_TESTED_DEVICES] ?: emptySet()
+            if (key !in tested) preferences[Keys.PENDING_AUDIO_TEST_DEVICE] = key
+        }
+    }
+
+    suspend fun markAudioTestDone(deviceAddress: String? = null) {
+        val key = deviceAddress?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        context.jumpVoiceDataStore.edit { preferences ->
+            preferences[Keys.AUDIO_TEST_DONE] = true
+            if (key != null) {
+                val tested = preferences[Keys.AUDIO_TESTED_DEVICES] ?: emptySet()
+                preferences[Keys.AUDIO_TESTED_DEVICES] = tested + key
+            }
+            val pending = preferences[Keys.PENDING_AUDIO_TEST_DEVICE]?.uppercase()
+            if (key == null || pending == key) {
+                preferences.remove(Keys.PENDING_AUDIO_TEST_DEVICE)
+            }
+        }
     }
 
     suspend fun saveGroup(inviteCode: String, groupId: String, groupName: String? = null) {
@@ -204,15 +246,52 @@ class SettingsStore(
         }
     }
 
+    private fun Preferences.readAudioSettings(prefix: String?): AudioSettings {
+        val extraLatencyKey = if (prefix == null) {
+            Keys.EXTRA_LATENCY_MS
+        } else {
+            intPreferencesKey("${prefix}_extra_latency_ms")
+        }
+        val announceKey = if (prefix == null) {
+            Keys.CONNECTION_ANNOUNCE_DELAY_SECONDS
+        } else {
+            intPreferencesKey("${prefix}_connection_announce_delay_seconds")
+        }
+        val micPrefix = if (prefix == null) CHAIN_MIC else "${prefix}_mic"
+        val playbackPrefix = if (prefix == null) CHAIN_PLAYBACK else "${prefix}_playback"
+        return AudioSettings(
+            extraLatencyMs = (this[extraLatencyKey] ?: 0)
+                .coerceIn(0, MAX_EXTRA_LATENCY_MS),
+            connectionAnnounceDelaySeconds = (
+                this[announceKey] ?: DEFAULT_CONNECTION_ANNOUNCE_DELAY_SECONDS
+                ).coerceIn(0, MAX_CONNECTION_ANNOUNCE_DELAY_SECONDS),
+            micChain = readChain(micPrefix),
+            playbackChain = readChain(playbackPrefix),
+        )
+    }
+
+    private fun profilePrefix(deviceAddress: String?): String? {
+        val normalized = deviceAddress
+            ?.trim()
+            ?.uppercase()
+            ?.replace(':', '_')
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        return "audio_dev_$normalized"
+    }
+
     private fun Preferences.readChain(prefix: String): ChainSettings {
         val bandCount = (this[intPreferencesKey("${prefix}_eq_band_count")] ?: 3)
             .coerceIn(1, MAX_EQ_BANDS)
+        val defaults = defaultEqBands()
         val bands = (0 until bandCount).map { index ->
+            val fallback = defaults.getOrNull(index) ?: EqBand()
             EqBand(
                 frequencyHz = this[floatPreferencesKey("${prefix}_eq_${index}_frequency_hz")]
-                    ?: 1_000f,
-                q = this[floatPreferencesKey("${prefix}_eq_${index}_q")] ?: 1f,
-                gainDb = this[floatPreferencesKey("${prefix}_eq_${index}_gain_db")] ?: 0f,
+                    ?: fallback.frequencyHz,
+                q = this[floatPreferencesKey("${prefix}_eq_${index}_q")] ?: fallback.q,
+                gainDb = this[floatPreferencesKey("${prefix}_eq_${index}_gain_db")]
+                    ?: fallback.gainDb,
             )
         }
         return ChainSettings(
@@ -292,6 +371,9 @@ class SettingsStore(
         val EXTRA_LATENCY_MS = intPreferencesKey("audio_extra_latency_ms")
         val CONNECTION_ANNOUNCE_DELAY_SECONDS = intPreferencesKey("audio_connection_announce_delay_seconds")
         val PREMIUM_OWNED = booleanPreferencesKey("premium_owned")
+        val AUDIO_TEST_DONE = booleanPreferencesKey("audio_test_done")
+        val AUDIO_TESTED_DEVICES = stringSetPreferencesKey("audio_tested_devices")
+        val PENDING_AUDIO_TEST_DEVICE = stringPreferencesKey("pending_audio_test_device")
     }
 
     private companion object {

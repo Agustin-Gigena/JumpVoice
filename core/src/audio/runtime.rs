@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -56,6 +56,7 @@ pub struct AudioRuntime {
     device_failed: Arc<AtomicBool>,
     device_info: Option<DeviceStreamInfo>,
     speaking: Arc<Mutex<SpeakingTracker>>,
+    mic_level: Arc<AtomicU32>,
     origin: Instant,
 }
 
@@ -77,6 +78,7 @@ impl AudioRuntime {
             device_failed: Arc::new(AtomicBool::new(false)),
             device_info: None,
             speaking: Arc::new(Mutex::new(SpeakingTracker::default())),
+            mic_level: Arc::new(AtomicU32::new(0)),
             origin: Instant::now(),
         })
     }
@@ -106,6 +108,8 @@ impl AudioRuntime {
         let engine_stats = Arc::new(Mutex::new(EngineStats::default()));
         let worker_stats = engine_stats.clone();
         let worker_failed = device_failed.clone();
+        self.mic_level.store(0, Ordering::Relaxed);
+        let worker_mic_level = Arc::clone(&self.mic_level);
         let cushion_ms = self.settings.device_buffer_ms.saturating_add(5).max(10);
         let playback_capacity = ring_capacity(info.output_sample_rate_hz);
         let context = WorkerContext {
@@ -120,6 +124,7 @@ impl AudioRuntime {
             primed: worker_primed,
             stop: worker_stop,
             stats: worker_stats,
+            mic_level: worker_mic_level,
             origin: self.origin,
         };
         let handle = thread::Builder::new()
@@ -176,6 +181,7 @@ impl AudioRuntime {
         self.output_stream = None;
         self.running = false;
         self.device_info = None;
+        self.mic_level.store(0, Ordering::Relaxed);
     }
 
     pub fn is_running(&self) -> bool {
@@ -275,6 +281,15 @@ impl AudioRuntime {
             .map(|tracker| tracker.local_speaking(self.now_ms()))
             .unwrap_or(false)
     }
+
+    pub fn mic_level_dbfs(&self) -> f32 {
+        let rms = f32::from_bits(self.mic_level.load(Ordering::Relaxed));
+        if !rms.is_finite() || rms <= 1e-6 {
+            -120.0
+        } else {
+            (20.0 * rms.log10()).clamp(-120.0, 0.0)
+        }
+    }
 }
 
 impl Drop for AudioRuntime {
@@ -295,6 +310,7 @@ struct WorkerContext {
     primed: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     stats: Arc<Mutex<EngineStats>>,
+    mic_level: Arc<AtomicU32>,
     origin: Instant,
 }
 
@@ -342,6 +358,17 @@ fn run_worker(mut context: WorkerContext) -> Result<(), AudioError> {
             captured.push(sample);
         }
         if !captured.is_empty() {
+            let sum_sq: f32 = captured.iter().map(|sample| sample * sample).sum();
+            let rms = (sum_sq / captured.len() as f32).sqrt();
+            let previous = f32::from_bits(context.mic_level.load(Ordering::Relaxed));
+            let smoothed = if rms > previous {
+                rms
+            } else {
+                previous * 0.85 + rms * 0.15
+            };
+            context
+                .mic_level
+                .store(smoothed.to_bits(), Ordering::Relaxed);
             capture_resampler.process(&captured, &mut resampled);
             encoded.clear();
             context

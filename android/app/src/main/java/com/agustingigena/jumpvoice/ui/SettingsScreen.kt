@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -58,6 +59,7 @@ internal fun SettingsScreen(
     onOpenAdvanced: () -> Unit,
     onOpenTriggers: () -> Unit,
     onOpenInternet: () -> Unit,
+    onOpenAudioTest: () -> Unit,
     onOpenSupport: () -> Unit,
     onRequestPermissions: (List<String>) -> Unit,
 ) {
@@ -171,6 +173,12 @@ internal fun SettingsScreen(
                 title = stringResource(R.string.internet_p2p_title),
                 description = stringResource(R.string.internet_p2p_desc),
                 onClick = onOpenInternet,
+            )
+            Spacer(Modifier.height(12.dp))
+            SettingsLinkCard(
+                title = stringResource(R.string.audio_test_title),
+                description = stringResource(R.string.audio_test_settings_desc),
+                onClick = onOpenAudioTest,
             )
             Spacer(Modifier.height(12.dp))
             SettingsLinkCard(
@@ -333,6 +341,16 @@ internal fun AdvancedSettingsScreen(
     var announceDelay by remember(state.audioSettings.connectionAnnounceDelaySeconds) {
         mutableStateOf(state.audioSettings.connectionAnnounceDelaySeconds.toFloat())
     }
+    val profileDevices = buildList {
+        addAll(state.bondedDevices)
+        addAll(state.triggers.map { it.deviceAddress to it.deviceName })
+        val selected = state.audioProfileAddress
+        if (selected != null && none { it.first.equals(selected, ignoreCase = true) }) {
+            add(selected to selected)
+        }
+    }.filter { it.first.isNotBlank() }
+        .distinctBy { it.first.uppercase() }
+        .sortedBy { it.second.lowercase() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -350,6 +368,59 @@ internal fun AdvancedSettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
+            Text(
+                text = stringResource(R.string.audio_profile_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.audio_profile_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.selectAudioProfile(null) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = state.audioProfileAddress == null,
+                            onClick = { viewModel.selectAudioProfile(null) },
+                        )
+                        Text(stringResource(R.string.audio_profile_builtin))
+                    }
+                    profileDevices.forEach { (address, name) ->
+                        val selected = state.audioProfileAddress.equals(address, ignoreCase = true)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.selectAudioProfile(address) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = { viewModel.selectAudioProfile(address) },
+                            )
+                            Column {
+                                Text(name)
+                                Text(
+                                    text = address,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+
             Text(
                 text = stringResource(R.string.extra_latency_title),
                 style = MaterialTheme.typography.titleMedium,

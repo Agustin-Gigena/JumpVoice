@@ -20,7 +20,9 @@ import com.agustingigena.jumpvoice.session.BluetoothTrigger
 import com.agustingigena.jumpvoice.session.Capability
 import com.agustingigena.jumpvoice.session.CapabilityState
 import com.agustingigena.jumpvoice.session.ConfirmResult
+import com.agustingigena.jumpvoice.session.MicrophoneProbe
 import com.agustingigena.jumpvoice.session.SessionPhase
+import com.agustingigena.jumpvoice.session.toFfiSettings
 import com.agustingigena.jumpvoice.session.SessionStatus
 import com.agustingigena.jumpvoice.session.TransportFallback
 import com.agustingigena.jumpvoice.updater.AvailableUpdate
@@ -44,6 +46,11 @@ data class AppState(
     val inviteCode: String? = null,
     val groupName: String? = null,
     val groupHistory: List<SavedGroup> = emptyList(),
+    val audioTestDone: Boolean = false,
+    val calibratedDevices: Set<String> = emptySet(),
+    val pendingAudioTest: Boolean = false,
+    val audioTestDeviceAddress: String? = null,
+    val audioProfileAddress: String? = null,
     val error: String? = null,
     val errorReportConsent: ErrorReportConsent = ErrorReportConsent.UNSET,
     val errorConsentPromptPending: Boolean = false,
@@ -74,8 +81,15 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
     private val store = container.settingsStore
     private val consentStore = container.errorReportConsentStore
     private val _state = MutableStateFlow(AppState())
-    val state: StateFlow<AppState> = _state.asStateFlow()
+     val state: StateFlow<AppState> = _state.asStateFlow()
     private var downloadedUpdateFile: java.io.File? = null
+    private val microphoneProbe = MicrophoneProbe(
+        audioRoute = container.audioRoute,
+        settingsProvider = {
+            val current = _state.value
+            current.audioSettings.toFfiSettings(current.preset, current.bufferMs)
+        },
+    )
 
     init {
         _state.update {
@@ -86,8 +100,12 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             store.settings.collect { stored ->
-                _state.update {
-                    it.copy(
+                _state.update { current ->
+                    val pendingDevice = stored.pendingAudioTestDevice?.takeIf {
+                        it !in stored.calibratedDevices
+                    }
+                    val firstRunPending = stored.onboarded && !stored.audioTestDone
+                    current.copy(
                         loading = false,
                         onboarded = stored.onboarded,
                         displayName = stored.displayName,
@@ -101,7 +119,15 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
                             null
                         },
                         groupHistory = stored.groupHistory,
-                        audioSettings = stored.audioSettings,
+                        audioSettings = if (current.audioProfileAddress == null) {
+                            stored.audioSettings
+                        } else {
+                            current.audioSettings
+                        },
+                        audioTestDone = stored.audioTestDone,
+                        calibratedDevices = stored.calibratedDevices,
+                        pendingAudioTest = current.pendingAudioTest || firstRunPending || pendingDevice != null,
+                        audioTestDeviceAddress = pendingDevice ?: current.audioTestDeviceAddress,
                     )
                 }
             }
@@ -280,10 +306,96 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
         updateAudioSettings { AudioSettings() }
     }
 
+    fun requestAudioTest() {
+        if (_state.value.session.phase == SessionPhase.ACTIVE) {
+            _state.update {
+                it.copy(error = getApplication<Application>().getString(R.string.audio_test_session_active))
+            }
+            return
+        }
+        viewModelScope.launch {
+            val connectedTrigger = container.triggerRepository.triggers.first()
+                .firstOrNull { trigger ->
+                    trigger.enabled && container.pairedDeviceSource.isConnected(trigger.deviceAddress)
+                }
+                ?.deviceAddress
+            val selected = _state.value.audioProfileAddress
+            val target = connectedTrigger ?: selected?.takeIf {
+                container.pairedDeviceSource.isConnected(it)
+            }
+            _state.update {
+                it.copy(
+                    error = null,
+                    pendingAudioTest = true,
+                    audioTestDeviceAddress = target,
+                )
+            }
+        }
+    }
+
+    fun selectAudioProfile(deviceAddress: String?) {
+        val normalized = deviceAddress?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        viewModelScope.launch {
+            val settings = store.audioSettingsFor(normalized)
+            _state.update {
+                it.copy(
+                    audioProfileAddress = normalized,
+                    audioSettings = settings,
+                )
+            }
+        }
+    }
+
+    suspend fun startMicrophoneProbe(): Boolean =
+        microphoneProbe.start(_state.value.audioTestDeviceAddress)
+
+    fun micLevelDbfs(): Float = microphoneProbe.levelDbfs()
+
+    fun stopMicrophoneProbe() = microphoneProbe.stop()
+
+    fun finishAudioTest(gainDb: Float?) {
+        val deviceAddress = _state.value.audioTestDeviceAddress?.trim()?.uppercase()?.takeIf {
+            it.isNotEmpty()
+        }
+        _state.update { current ->
+            current.copy(
+                audioProfileAddress = if (gainDb != null) deviceAddress else current.audioProfileAddress,
+                audioTestDone = true,
+                calibratedDevices = if (deviceAddress != null) {
+                    current.calibratedDevices + deviceAddress
+                } else {
+                    current.calibratedDevices
+                },
+                pendingAudioTest = false,
+                audioTestDeviceAddress = null,
+            )
+        }
+        viewModelScope.launch {
+            if (gainDb != null) {
+                val base = store.audioSettingsFor(deviceAddress)
+                val updated = base.copy(
+                    micChain = base.micChain.copy(gainDb = gainDb),
+                )
+                store.setAudioSettings(updated, deviceAddress)
+                _state.update { current ->
+                    if (current.audioProfileAddress == deviceAddress) {
+                        current.copy(audioSettings = updated)
+                    } else {
+                        current
+                    }
+                }
+            }
+            store.markAudioTestDone(deviceAddress)
+        }
+    }
+
+    fun skipAudioTest() = finishAudioTest(null)
+
     private fun updateAudioSettings(transform: (AudioSettings) -> AudioSettings) {
+        val profile = _state.value.audioProfileAddress
         viewModelScope.launch {
             val updated = transform(_state.value.audioSettings)
-            store.setAudioSettings(updated)
+            store.setAudioSettings(updated, profile)
             _state.update { it.copy(audioSettings = updated) }
         }
     }
@@ -398,7 +510,18 @@ class JumpVoiceViewModel(application: Application) : AndroidViewModel(applicatio
     fun upsertTrigger(trigger: BluetoothTrigger) {
         viewModelScope.launch {
             container.triggerRepository.upsert(trigger)
-            if (trigger.enabled && trigger.autoStartMode == AutoStartMode.HANDS_FREE) {
+            if (trigger.enabled &&
+                trigger.deviceAddress.uppercase() !in _state.value.calibratedDevices &&
+                _state.value.audioTestDone &&
+                container.pairedDeviceSource.isConnected(trigger.deviceAddress)
+            ) {
+                _state.update {
+                    it.copy(
+                        pendingAudioTest = true,
+                        audioTestDeviceAddress = trigger.deviceAddress,
+                    )
+                }
+            } else if (trigger.enabled && trigger.autoStartMode == AutoStartMode.HANDS_FREE) {
                 armHandsFreeAndStart()
             }
         }

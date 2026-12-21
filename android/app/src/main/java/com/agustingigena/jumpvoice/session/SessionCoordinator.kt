@@ -250,7 +250,7 @@ class SessionCoordinator(
             failStartLocked(triggerAddress)
             return
         }
-        val preferences = withContext(ioDispatcher) { settingsSource.current() }
+        val preferences = withContext(ioDispatcher) { settingsSource.current(triggerAddress) }
         diag(
             "start config preset=${preferences.preset.name} buffer_ms=${preferences.bufferMs}",
         )

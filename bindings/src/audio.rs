@@ -197,6 +197,13 @@ impl AudioEngineHandle {
         }
     }
 
+    pub fn mic_level_dbfs(&self) -> f32 {
+        match self.lock() {
+            Ok(runtime) => runtime.mic_level_dbfs(),
+            Err(_) => -120.0,
+        }
+    }
+
     pub fn device_capabilities(&self) -> Result<DeviceCapabilities, FfiError> {
         query_device_capabilities()
             .map(DeviceCapabilities::from)
