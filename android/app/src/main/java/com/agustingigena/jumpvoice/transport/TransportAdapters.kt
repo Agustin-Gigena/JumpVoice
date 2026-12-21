@@ -119,12 +119,12 @@ class LinkConnection(
 
     override fun close() {
         if (!closing.compareAndSet(false, true)) return
-        closedFlag.set(true)
         queue.close()
         runCatching { socket.close() }
         writer?.cancel()
         reader?.cancel()
         runCatching { detach?.invoke() }
+        closedFlag.set(true)
         closedSignal.complete(Unit)
         onClosed()
     }
