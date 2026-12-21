@@ -15,7 +15,7 @@ use jumpvoice_core::internet::{
     DeliveryClass, InternetConfig, LinkEvent, LinkIdentity, LinkState as CoreInternetLinkState,
     UdpInternetLink,
 };
-use jumpvoice_core::invite::{Invite, InviteError};
+use jumpvoice_core::invite::{GroupKey, Invite, InviteError};
 use jumpvoice_core::presence::{
     decode_presence, encode_presence, normalize_display_name, ParticipantRegistry,
     PRESENCE_INTERVAL_MS, PRESENCE_STREAM,
@@ -38,7 +38,7 @@ const PACKET_HELLO: u8 = 1;
 const PACKET_AUTH: u8 = 2;
 const PACKET_DATA: u8 = 3;
 const HELLO_BYTES: usize = 1 + 1 + 16 + 16 + 32;
-const ADVERT_FIXED_BYTES: usize = 1 + 16 + 8 + 2;
+const ADVERT_FIXED_BYTES: usize = 16 + 8 + 2;
 const ADVERT_LINK_BYTES: usize = 16 + 1 + 4 + 2;
 const MAX_INTERNET_OUTBOX_FRAMES: usize = 64;
 
@@ -158,6 +158,11 @@ impl Session {
         mac.update(&epoch_bucket.to_be_bytes());
         let digest = mac.finalize().into_bytes();
         digest[..16].to_vec()
+    }
+
+    pub fn pairing_topic(&self) -> String {
+        let inner = lock_inner(&self.shared);
+        pairing_topic_for_key(&inner.invite.key)
     }
 
     pub fn attach_link(
@@ -1069,4 +1074,44 @@ fn hex_bytes(bytes: &[u8]) -> String {
         out.push_str(&format!("{byte:02x}"));
     }
     out
+}
+
+fn pairing_topic_for_key(key: &GroupKey) -> String {
+    let mut mac = match HmacSha256::new_from_slice(key.as_bytes()) {
+        Ok(mac) => mac,
+        Err(_) => return String::new(),
+    };
+    mac.update(b"jumpvoice-pairing-v1");
+    let digest = mac.finalize().into_bytes();
+    hex_bytes(&digest[..16])
+}
+
+#[cfg(test)]
+mod pairing_topic_tests {
+    use super::*;
+
+    #[test]
+    fn pairing_topic_is_stable_and_group_scoped() {
+        let group_a = GroupKey::from_bytes([1; 32]);
+        let group_b = GroupKey::from_bytes([2; 32]);
+
+        let topic = pairing_topic_for_key(&group_a);
+        assert_eq!(topic, pairing_topic_for_key(&group_a));
+        assert_eq!(topic.len(), 32);
+        assert_ne!(topic, pairing_topic_for_key(&group_b));
+    }
+
+    #[test]
+    fn advertisement_roundtrips_for_direct_peer() {
+        let local = NodeId::from_bytes([1; 16]);
+        let peer = NodeId::from_bytes([2; 16]);
+        let advertisement = LinkStateAdvertisement::new(
+            local,
+            1,
+            vec![LinkAdvertisement::new(peer, Transport::Bluetooth, 45, 0)],
+        );
+        let encoded = encode_advertisement(&advertisement);
+        assert_eq!(encoded.len(), ADVERT_FIXED_BYTES + ADVERT_LINK_BYTES);
+        assert_eq!(decode_advertisement(&encoded), Some(advertisement));
+    }
 }

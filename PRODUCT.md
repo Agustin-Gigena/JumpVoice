@@ -53,7 +53,8 @@ que el motociclista ya usa en lugar de pedirle un hardware nuevo.
 - Android 10+ (API 29+); v1 solo audio full-duplex grupal de 2–4 nodos, sin chat,
   archivos, ubicación ni cuentas.
 - Transportes: Wi‑Fi Direct, Bluetooth LE L2CAP CoC e internet P2P con `str0m`,
-  ICE/STUN y señalización manual por código/QR; sin TURN ni relay de audio.
+  ICE/STUN y emparejamiento automático cifrado por servicio público (`ntfy.sh`)
+  usando el código de grupo; sin TURN ni relay de audio.
 - Procesamiento interno a 48 kHz, Opus en tramas mono de 20 ms, cadenas DSP
   independientes de micrófono y reproducción (ganancia, supresión de ruido
   opcional, puerta, EQ paramétrico, compresor, limitador).

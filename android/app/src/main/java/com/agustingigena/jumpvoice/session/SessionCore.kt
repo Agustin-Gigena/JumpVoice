@@ -13,6 +13,8 @@ interface SessionCore {
     val localNodeId: String
     /** 16-byte rotating discovery tag for the given 5-minute epoch bucket. */
     fun discoveryTag(epochBucket: Long): ByteArray
+    /** Opaque topic derived from the group key; same for every member of the session. */
+    fun pairingTopic(): String = ""
     fun attachLink(kind: LinkKind, remoteHint: String?, io: LinkIo): Long
     fun receive(linkId: Long, bytes: ByteArray)
     fun detachLink(linkId: Long)

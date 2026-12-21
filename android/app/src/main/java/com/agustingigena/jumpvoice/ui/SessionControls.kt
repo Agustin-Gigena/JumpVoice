@@ -94,6 +94,12 @@ fun SessionControls(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.transport_wifi_direct_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {

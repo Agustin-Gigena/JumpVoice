@@ -18,7 +18,9 @@ import com.agustingigena.jumpvoice.session.AndroidSessionAudioCue
 import com.agustingigena.jumpvoice.session.AudioRoute
 import com.agustingigena.jumpvoice.session.AudioRouteFactory
 import com.agustingigena.jumpvoice.session.NotificationSink
+import com.agustingigena.jumpvoice.session.NtfyPairingSignalClient
 import com.agustingigena.jumpvoice.session.PairedDeviceSource
+import com.agustingigena.jumpvoice.session.PairingSignalClient
 import com.agustingigena.jumpvoice.session.RuntimePermissions
 import com.agustingigena.jumpvoice.session.ServiceControl
 import com.agustingigena.jumpvoice.session.SessionAudioCue
@@ -51,6 +53,7 @@ open class AppContainer(
     open val notificationSink: NotificationSink by lazy { AndroidNotificationSink(app) }
     open val audioRoute: AudioRoute by lazy { AudioRouteFactory(AndroidAudioPlatform(app)).create() }
     open val audioCue: SessionAudioCue by lazy { AndroidSessionAudioCue(app) }
+    open val pairingSignalClient: PairingSignalClient by lazy { NtfyPairingSignalClient() }
     open val coreFactory: SessionCoreFactory by lazy { UniffiSessionCoreFactory() }
     open val pairedDeviceSource: PairedDeviceSource by lazy { AndroidPairedDeviceSource(app, runtimePermissions) }
     open val transportFactory: TransportFactory by lazy { AndroidTransportFactory(app, scope) }
@@ -109,6 +112,7 @@ open class AppContainer(
             transportFactory = transportFactory,
             audioCue = audioCue,
             trace = { message -> android.util.Log.i("JumpVoiceSession", message) },
+            pairingSignalClient = pairingSignalClient,
         )
     }
 }

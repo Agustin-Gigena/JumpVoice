@@ -5,12 +5,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.NetworkInfo
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pManager
 import android.net.wifi.p2p.nsd.WifiP2pDnsSdServiceInfo
 import android.net.wifi.p2p.nsd.WifiP2pDnsSdServiceRequest
 import android.os.Build
 import android.os.Looper
+import android.util.Log
 import java.net.ServerSocket
 import java.net.Socket
 
@@ -28,8 +30,12 @@ class AndroidWifiP2pFacade(
     private var receiverRegistered = false
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            Log.i("JumpVoiceWifi", "broadcast action=${intent.action}")
             when (intent.action) {
-                WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> onConnectionChanged?.invoke()
+                WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
+                    val state = networkInfo(intent)?.detailedState
+                    if (state != NetworkInfo.DetailedState.CONNECTING) onConnectionChanged?.invoke()
+                }
                 WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
                     val state = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1)
                     if (state != WifiP2pManager.WIFI_P2P_STATE_ENABLED) onFailure("wifi-direct disabled")
@@ -51,20 +57,49 @@ class AndroidWifiP2pFacade(
         try {
             manager.setDnsSdResponseListeners(
                 channel,
-                WifiP2pManager.DnsSdServiceResponseListener { _, _, _ -> },
+                WifiP2pManager.DnsSdServiceResponseListener { instance, type, device ->
+                    Log.i(
+                        "JumpVoiceWifi",
+                        "service instance=$instance type=$type device=${device.deviceAddress}",
+                    )
+                    WifiP2pServiceName.decode(instance)?.let { record ->
+                        onService(P2pDevice(device.deviceAddress, device.deviceName), record)
+                    }
+                },
                 WifiP2pManager.DnsSdTxtRecordListener { _, record, device ->
+                    Log.i("JumpVoiceWifi", "txt device=${device.deviceAddress} record=$record")
                     onService(P2pDevice(device.deviceAddress, device.deviceName), record.toMap())
                 },
             )
             registerReceiver()
             installLocalService(instanceName, serviceType, txt)
-            val request = WifiP2pDnsSdServiceRequest.newInstance()
+            val request = WifiP2pDnsSdServiceRequest.newInstance(serviceType)
             serviceRequest = request
-            manager.addServiceRequest(channel, request, resultListener())
+            manager.addServiceRequest(
+                channel,
+                request,
+                object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        discoverServices()
+                    }
+
+                    override fun onFailure(reason: Int) {
+                        onFailure("addServiceRequest:$reason")
+                    }
+                },
+            )
         } catch (_: SecurityException) {
             onFailure("wifi-direct permission")
         }
     }
+
+    private fun networkInfo(intent: Intent): NetworkInfo? =
+        if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO, NetworkInfo::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO)
+        }
 
     private fun registerReceiver() {
         if (receiverRegistered) return
@@ -73,7 +108,8 @@ class AndroidWifiP2pFacade(
             addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
         }
         if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            // Connection/state broadcasts come from the Wi-Fi Direct system service, not our UID.
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         } else {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             context.registerReceiver(receiver, filter)
@@ -82,7 +118,8 @@ class AndroidWifiP2pFacade(
     }
 
     private fun installLocalService(instanceName: String, serviceType: String, txt: Map<String, String>) {
-        val info = WifiP2pDnsSdServiceInfo.newInstance(instanceName, serviceType, txt)
+        val dnsName = WifiP2pServiceName.encode(txt) ?: instanceName
+        val info = WifiP2pDnsSdServiceInfo.newInstance(dnsName, serviceType, txt)
         localService = info
         manager.addLocalService(channel, info, resultListener())
     }
@@ -100,9 +137,8 @@ class AndroidWifiP2pFacade(
     }
 
     override fun discoverServices() {
-        val request = serviceRequest ?: return
+        if (serviceRequest == null) return
         try {
-            manager.addServiceRequest(channel, request, resultListener())
             manager.discoverServices(channel, resultListener())
         } catch (_: SecurityException) {
             onFailure("wifi-direct permission")
@@ -117,15 +153,25 @@ class AndroidWifiP2pFacade(
         }
     }
 
-    override fun connect(deviceAddress: String, groupOwnerIntent: Int, onResult: (Boolean) -> Unit) {
+    override fun connect(deviceAddress: String, groupOwnerIntent: Int, onResult: (Boolean, Int?) -> Unit) {
         try {
             val config = WifiP2pConfig().apply {
                 this.deviceAddress = deviceAddress
                 this.groupOwnerIntent = groupOwnerIntent
             }
-            manager.connect(channel, config, resultListener { ok -> onResult(ok) })
+            manager.connect(
+                channel,
+                config,
+                object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() = onResult(true, null)
+                    override fun onFailure(reason: Int) {
+                        onResult(false, reason)
+                        onFailure("wifi-direct action failed:$reason")
+                    }
+                },
+            )
         } catch (_: SecurityException) {
-            onResult(false); onFailure("wifi-direct permission")
+            onResult(false, null); onFailure("wifi-direct permission")
         }
     }
 
@@ -140,7 +186,13 @@ class AndroidWifiP2pFacade(
     override fun requestConnectionInfo(onInfo: (P2pConnectionInfo?) -> Unit) {
         try {
             manager.requestConnectionInfo(channel) { info ->
-                onInfo(info?.let { P2pConnectionInfo(it.groupOwnerAddress?.hostAddress.orEmpty(), it.isGroupOwner) })
+                onInfo(
+                    if (info != null && info.groupFormed) {
+                        P2pConnectionInfo(info.groupOwnerAddress?.hostAddress.orEmpty(), info.isGroupOwner)
+                    } else {
+                        null
+                    },
+                )
             }
         } catch (_: SecurityException) {
             onInfo(null)

@@ -43,6 +43,8 @@ private class UniffiSessionCore(
 
     override fun discoveryTag(epochBucket: Long): ByteArray = session.discoveryTag(epochBucket)
 
+    override fun pairingTopic(): String = session.pairingTopic()
+
     override fun attachLink(kind: LinkKind, remoteHint: String?, io: LinkIo): Long {
         val ffiKind = when (kind) {
             LinkKind.WIFI_DIRECT -> FfiLinkKind.WIFI_DIRECT

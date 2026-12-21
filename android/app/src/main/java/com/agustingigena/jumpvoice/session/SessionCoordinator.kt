@@ -33,6 +33,7 @@ class SessionCoordinator(
     private val transportFactory: TransportFactory,
     private val audioCue: SessionAudioCue = SessionAudioCue {},
     private val trace: (String) -> Unit = {},
+    private val pairingSignalClient: PairingSignalClient = NoopPairingSignalClient,
 ) : SessionController {
     private val machine = SessionStateMachine()
     private val mutex = Mutex()
@@ -52,6 +53,7 @@ class SessionCoordinator(
     private var bleFallbackStarted = false
     private var internetFallbackTriggered = false
     private var connectedTransports: Set<ConnectionTransport> = emptySet()
+    private var internetPairing: InternetPairing? = null
 
     init {
         audioRoute.start { scope.launch { onScoLost() } }
@@ -415,6 +417,8 @@ class SessionCoordinator(
         connectedTransports = emptySet()
         bleFallbackStarted = false
         internetFallbackTriggered = false
+        internetPairing?.close()
+        internetPairing = null
         startLocalTransportLocked(core, LinkKind.WIFI_DIRECT)
         transportFallbackJob?.cancel()
         transportFallbackJob = scope.launch { runTransportFallback(core) }
@@ -477,6 +481,17 @@ class SessionCoordinator(
                     connectedTransports = connectedSnapshot
                     publish()
                 }
+                if (localConnected && _status.value.transportFallback != null) {
+                    _status.value = _status.value.copy(
+                        transportFallback = null,
+                        internetFallbackOffer = null,
+                    )
+                    publish()
+                }
+                if (internetConnected && internetPairing != null) {
+                    internetPairing?.close()
+                    internetPairing = null
+                }
                 if (!localConnected) {
                     val wifiState = transportStates[LinkKind.WIFI_DIRECT]
                     maybeStartBleFallbackLocked(
@@ -529,6 +544,12 @@ class SessionCoordinator(
                 internetFallbackOffer = code,
             )
             announceLocked { audioCue.playTransportFallback(TransportFallback.TO_INTERNET) }
+            internetPairing?.close()
+            internetPairing = InternetPairing(
+                core = core,
+                signalClient = pairingSignalClient,
+                initialOfferCode = code,
+            ).also { it.start() }
         }
     }
 
@@ -556,6 +577,8 @@ class SessionCoordinator(
         bleFallbackStarted = false
         internetFallbackTriggered = false
         connectedTransports = emptySet()
+        internetPairing?.close()
+        internetPairing = null
         adapters.forEach { runCatching { it.stop() } }
         adapters.clear()
         activeCore?.let { runCatching { it.stop() } }

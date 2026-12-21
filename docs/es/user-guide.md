@@ -45,19 +45,23 @@ Usá los controles de sesión de la pantalla principal para iniciar, armar o det
 - **Silenciar** deja de enviar tu micrófono mientras seguís escuchando a los demás.
 - **Detener sesión** cierra el audio, los enlaces y el servicio en primer plano.
 - El estado muestra el transporte activo y la conexión. JumpVoice admite 2–4 nodos en la v1 y reenvía el audio por varios saltos cuando no hay un enlace directo.
-- **Transporte preferido** en Ajustes elige qué enlace se intenta primero cuando hay varios disponibles: Wi-Fi Direct, Bluetooth o Internet P2P.
+- **Orden de conexión automático**: Wi-Fi Direct → Bluetooth → Internet P2P; si no aparece un enlace local, JumpVoice abre Internet P2P automáticamente.
 
-Los enlaces locales usan grupos de Wi-Fi Direct y BLE L2CAP CoC. Se usa Bluetooth SCO cuando el dispositivo de comunicación seleccionado es un intercomunicador Bluetooth. JumpVoice no pasa al altavoz del teléfono durante una sesión: si el intercomunicador se desconecta o se pierde SCO, la sesión se detiene y el micrófono se silencia.
+Wi-Fi Direct puede mostrar en el otro teléfono el diálogo de sistema de Android **“Invitación para conectarse”**. Android no permite que una app de terceros acepte ese diálogo automáticamente, así que hay que tocar **Aceptar** en el teléfono que lo recibe para usar Wi-Fi Direct. Si nadie lo acepta, JumpVoice continúa con Bluetooth e Internet P2P.
+
+Los enlaces Bluetooth usan BLE L2CAP CoC y requieren Bluetooth encendido y permisos de Dispositivos cercanos otorgados en ambos teléfonos (ubicación en Android 10–11). Si se deniega el permiso de Bluetooth, JumpVoice informa que los enlaces BLE están desactivados y omite ese paso. Se usa Bluetooth SCO cuando el dispositivo de comunicación seleccionado es un intercomunicador Bluetooth. JumpVoice no pasa al altavoz del teléfono durante una sesión: si el intercomunicador se desconecta o se pierde SCO, la sesión se detiene y el micrófono se silencia.
 
 ### Internet P2P
 
-El transporte por internet no usa servidor ni relay TURN:
+El transporte por internet es directo, sin cuentas ni relay TURN. Cuando los dos teléfonos están en el mismo grupo y tienen una sesión activa, se emparejan automáticamente usando solo el código de grupo/sesión; no hay que intercambiar códigos de oferta/respuesta adicionales:
 
 <img src="../assets/user-guide/08-internet-p2p.png?v=5" alt="Pantalla de Internet P2P" width="160">
 
-1. Un participante crea una oferta de internet y muestra el código o QR de oferta.
-2. El otro participante escanea o ingresa la oferta y devuelve el código o QR de respuesta.
-3. El primero escanea o ingresa la respuesta. Los dos teléfonos se conectan directo por WebRTC/ICE con direcciones obtenidas por STUN.
+1. Los dos participantes inician una sesión con el mismo código de invitación del grupo.
+2. JumpVoice intenta Wi-Fi Direct, después Bluetooth y abre Internet P2P automáticamente al vencer el tiempo de espera local.
+3. Cada teléfono deriva el mismo topic secreto de rendezvous desde la clave del grupo e intercambia códigos WebRTC de oferta/respuesta cifrados mediante un servicio público de señalización (`ntfy.sh`). El audio viaja directo entre los teléfonos con direcciones obtenidas por STUN.
+
+Los códigos y QR de oferta/respuesta de la pantalla Internet P2P quedan disponibles como respaldo manual de diagnóstico.
 
 Si las redes impiden una ruta directa, JumpVoice informa el enlace de internet como no disponible en lugar de relayar audio por un servidor de terceros. Cuando los teléfonos están cerca, Wi-Fi Direct o Bluetooth local siguen disponibles.
 
@@ -81,7 +85,7 @@ Cuando el intercomunicador configurado se desconecta, la sesión se detiene y el
 <img src="../assets/user-guide/03-settings.png?v=5" alt="Pantalla de Ajustes" width="160">
 
 - **Preset de audio** — Latencia, Balanceado o Calidad.
-- **Transporte preferido** — Wi-Fi Direct, Bluetooth o Internet P2P.
+- **Conexión automática** — Wi-Fi Direct → Bluetooth → Internet P2P.
 - **Búfer del dispositivo** — 5–100 ms. Valores más bajos reducen la demora pero aumentan el riesgo de underruns.
 - **Ajustes avanzados** — abre las cadenas de micrófono/reproducción y la latencia extra.
 
@@ -121,7 +125,9 @@ Las donaciones opcionales están disponibles mediante GitHub Sponsors. Las donac
 | Síntoma | Qué revisar |
 | --- | --- |
 | El código de invitación no se acepta | El código debe empezar con `jv1` y corresponder a la misma versión de la app. Pegá el código completo o escaneá su QR. |
-| No aparece el enlace por internet | Los dos teléfonos necesitan una ruta ICE directa. Algunos NAT restrictivos la bloquean porque JumpVoice no tiene relay TURN. Probá Wi-Fi Direct/BLE local u otra red. |
+| No aparece el enlace por internet | Los dos teléfonos necesitan sesiones activas con el mismo código de grupo y una ruta ICE directa. Algunos NAT restrictivos la bloquean porque JumpVoice no tiene relay TURN. Probá Wi-Fi Direct/BLE local u otra red. |
+| Wi-Fi Direct nunca conecta en local | Aceptá el diálogo **“Invitación para conectarse”** de Android en el teléfono que lo recibe. Android no permite que JumpVoice lo acepte automáticamente; sin aceptación, la app pasa a Bluetooth e Internet P2P. |
+| El fallback a Bluetooth no conecta | Verificá que Bluetooth esté encendido y que los permisos de Dispositivos cercanos estén otorgados en ambos teléfonos (ubicación en Android 10–11). Si se deniegan, el panel de Permisos indica que los enlaces BLE están desactivados y JumpVoice omite Bluetooth. |
 | No se oye el intercomunicador de moto | Confirmá que el intercomunicador esté emparejado como dispositivo de comunicación (HFP/SCO) y otorgá permiso de micrófono. La calidad de SCO depende del intercomunicador. |
 | La sesión se detiene al desconectarse el intercomunicador | Es intencional: JumpVoice no pasa al altavoz del teléfono. Reconectá el intercomunicador e iniciá de nuevo. |
 | El autoarranque no funciona tras reiniciar | Android exige que la app se muestre una vez para armar el servicio de micrófono en primer plano. Abrí JumpVoice y verificá el estado armado. |
@@ -131,7 +137,8 @@ Las donaciones opcionales están disponibles mediante GitHub Sponsors. Las donac
 ## Límites de la versión 1
 
 - 2–4 nodos, audio grupal full-duplex, sin cuentas, chat, archivos ni ubicación.
-- Sin relay TURN; el internet P2P funciona solo cuando ICE encuentra una ruta directa.
+- El emparejamiento por internet usa un servicio público cifrado de rendezvous (`ntfy.sh`); el audio no pasa por ese servicio. Sin relay TURN, el internet P2P funciona solo cuando ICE encuentra una ruta directa.
 - Sin cancelación de eco acústico; para full-duplex usá auricular o intercomunicador Bluetooth.
 - La clave de grupo es secreta compartida sin forward secrecy; creá un grupo nuevo para quitar o rotar miembros.
+- Wi-Fi Direct puede requerir aceptar el diálogo de sistema **“Invitación para conectarse”** de Android en el teléfono que lo recibe; las apps de terceros no pueden aprobarlo automáticamente. El fallback a Bluetooth e Internet P2P sigue siendo automático.
 - El comportamiento real de las radios (Wi-Fi Direct, BLE L2CAP, SCO y autoarranque) debe validarse en teléfonos Android físicos; los emuladores no ejercitan esas radios.

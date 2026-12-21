@@ -21,6 +21,7 @@ private class FakeWifiP2pFacade : WifiP2pFacade {
     var connectionInfo: P2pConnectionInfo? = null
     var createdGroups = 0
     val connects = mutableListOf<Pair<String, Int>>()
+    var failNextConnect = false
     var removedGroups = 0
     var stopped = false
     var localTxt: Map<String, String> = emptyMap()
@@ -30,8 +31,14 @@ private class FakeWifiP2pFacade : WifiP2pFacade {
     override fun updateLocalService(instanceName: String, serviceType: String, txt: Map<String, String>) { localTxt = txt }
     override fun discoverServices() = Unit
     override fun createGroup(onResult: (Boolean) -> Unit) { createdGroups++; onResult(true) }
-    override fun connect(deviceAddress: String, groupOwnerIntent: Int, onResult: (Boolean) -> Unit) {
-        connects += deviceAddress to groupOwnerIntent; onResult(true)
+    override fun connect(deviceAddress: String, groupOwnerIntent: Int, onResult: (Boolean, Int?) -> Unit) {
+        connects += deviceAddress to groupOwnerIntent
+        if (failNextConnect) {
+            failNextConnect = false
+            onResult(false, 0)
+        } else {
+            onResult(true, null)
+        }
     }
     override fun requestGroupInfo(onInfo: (P2pGroupInfo?) -> Unit) = onInfo(null)
     override fun requestConnectionInfo(onInfo: (P2pConnectionInfo?) -> Unit) = onInfo(connectionInfo)
@@ -66,7 +73,7 @@ class WifiDirectTransportTest {
     )
 
     @Test
-    fun smallestNodeIdCreatesGroupAndIgnoresMismatchedTag() {
+    fun smallestNodeIdInitiatesGroupOwnerNegotiationAndIgnoresMismatchedTag() {
         val facade = FakeWifiP2pFacade()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val transport = WifiDirectTransport(facade, factory, scope, discoveryIntervalMs = 60_000)
@@ -74,9 +81,23 @@ class WifiDirectTransportTest {
         transport.start(core) {}
         facade.emitService(P2pDevice("peer", "Peer"), mapOf("tag" to "ff".repeat(16), "node" to "00000000000000000000000000000009"))
         assertEquals(0, facade.createdGroups)
-        facade.emitService(P2pDevice("peer", "Peer"), record("00000000000000000000000000000009", false))
-        assertEquals(1, facade.createdGroups)
         assertTrue(facade.connects.isEmpty())
+        facade.emitService(P2pDevice("peer", "Peer"), record("00000000000000000000000000000009", false))
+        assertEquals(listOf("peer" to WifiDirectTransport.GROUP_OWNER_INTENT_MAX), facade.connects)
+        transport.stop(); scope.cancel()
+    }
+
+    @Test
+    fun retriesConnectWhenPeerIsNotYetRegistered() {
+        val facade = FakeWifiP2pFacade()
+        facade.failNextConnect = true
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val transport = WifiDirectTransport(facade, factory, scope, discoveryIntervalMs = 60_000)
+        transport.start(FakeSocketCore("00000000000000000000000000000001", tag)) {}
+        facade.emitService(P2pDevice("peer", "Peer"), record("00000000000000000000000000000009", false))
+        assertEquals(1, facade.connects.size)
+        Thread.sleep(WifiDirectTransport.CONNECT_RETRY_DELAY_MS + 300)
+        assertEquals(2, facade.connects.size)
         transport.stop(); scope.cancel()
     }
 

@@ -19,7 +19,7 @@ interface WifiP2pFacade {
     fun updateLocalService(instanceName: String, serviceType: String, txt: Map<String, String>)
     fun discoverServices()
     fun createGroup(onResult: (Boolean) -> Unit)
-    fun connect(deviceAddress: String, groupOwnerIntent: Int, onResult: (Boolean) -> Unit)
+    fun connect(deviceAddress: String, groupOwnerIntent: Int, onResult: (Boolean, Int?) -> Unit)
     fun requestGroupInfo(onInfo: (P2pGroupInfo?) -> Unit)
     fun requestConnectionInfo(onInfo: (P2pConnectionInfo?) -> Unit)
     fun removeGroup()

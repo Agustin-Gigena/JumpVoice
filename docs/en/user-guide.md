@@ -45,19 +45,23 @@ Use the session controls on the home screen to start, arm or stop a session.
 - **Mute** stops sending your microphone while you keep listening to other participants.
 - **Stop session** closes audio, links and the foreground service.
 - The status area shows the active transport and connection state. JumpVoice supports 2–4 nodes in v1 and forwards audio across multiple hops when no direct link exists.
-- **Preferred transport** in Settings chooses which link is tried first when several are available: Wi-Fi Direct, Bluetooth or Internet P2P.
+- **Automatic connection order** is Wi-Fi Direct → Bluetooth → Internet P2P; if no local link appears, JumpVoice opens Internet P2P automatically.
 
-Local links use Wi-Fi Direct group connections and BLE L2CAP CoC. Bluetooth SCO is used when the selected communication device is a Bluetooth intercom. JumpVoice does not fall back to the phone speaker during a session: if the intercom disconnects or SCO is lost, the session stops and the microphone is muted.
+Wi-Fi Direct can show Android's **“Invitation to connect”** system dialog on the other phone. Android does not allow third-party apps to accept that dialog automatically, so tap **Accept** on the receiving phone to use Wi-Fi Direct. If nobody accepts it, JumpVoice continues with Bluetooth and Internet P2P.
+
+Bluetooth links use BLE L2CAP CoC and require Bluetooth turned on plus Nearby devices permissions granted on both phones (location on Android 10–11). If Bluetooth permission is denied, JumpVoice reports that BLE links are disabled and skips that step. Bluetooth SCO is used when the selected communication device is a Bluetooth intercom. JumpVoice does not fall back to the phone speaker during a session: if the intercom disconnects or SCO is lost, the session stops and the microphone is muted.
 
 ### Internet P2P
 
-Internet transport is serverless and direct. There is no account and no TURN relay:
+Internet transport is direct, account-free and has no TURN relay. When both phones are in the same group and have an active session, they pair automatically using only the group/session code; there is no extra offer/answer code to exchange:
 
 <img src="../assets/user-guide/08-internet-p2p.png?v=5" alt="Internet P2P screen" width="160">
 
-1. One participant creates an internet offer and shows the offer code or QR.
-2. The other participant scans/enters the offer and returns the answer code or QR.
-3. The first participant scans/enters the answer. Both phones connect directly over WebRTC/ICE with STUN-discovered addresses.
+1. Both participants start a session with the same group invitation code.
+2. JumpVoice tries Wi-Fi Direct, then Bluetooth, and opens Internet P2P automatically after the local timeout.
+3. Each phone derives the same secret rendezvous topic from the group key and exchanges encrypted WebRTC offer/answer codes through a public signaling service (`ntfy.sh`). Audio travels directly between the phones with STUN-discovered addresses.
+
+The offer/answer codes and QR controls on the Internet P2P screen remain available as a manual diagnostic fallback.
 
 If the networks prevent a direct route, JumpVoice reports the internet link as unavailable instead of relaying audio through a third-party server. Local Wi-Fi Direct or Bluetooth can still be used when the phones are near each other.
 
@@ -81,7 +85,7 @@ When the configured intercom disconnects, the session stops and the microphone i
 <img src="../assets/user-guide/03-settings.png?v=5" alt="Settings screen" width="160">
 
 - **Audio preset** — Latency, Balanced or Quality.
-- **Preferred transport** — Wi-Fi Direct, Bluetooth or Internet P2P.
+- **Automatic connection** — Wi-Fi Direct → Bluetooth → Internet P2P.
 - **Device buffer** — 5–100 ms. Lower values reduce delay but increase the risk of underruns.
 - **Advanced settings** — opens the microphone/playback chains and extra latency.
 
@@ -121,7 +125,9 @@ Optional donations are available through GitHub Sponsors. Donations do not unloc
 | Symptom | What to check |
 | --- | --- |
 | Invite code is rejected | The code must start with `jv1` and be for the same app version. Paste the complete code or scan its QR. |
-| No internet link | Both phones need a direct ICE route. Restrictive NATs can block it because JumpVoice has no TURN relay. Try local Wi-Fi Direct/BLE or another network. |
+| No internet link | Both phones need active sessions with the same group code and a direct ICE route. Restrictive NATs can still block direct routing because JumpVoice has no TURN relay. Try local Wi-Fi Direct/BLE or another network. |
+| Wi-Fi Direct never connects locally | Accept Android's **“Invitation to connect”** dialog on the receiving phone. Android does not allow JumpVoice to accept it automatically; without acceptance the app falls back to Bluetooth and Internet P2P. |
+| Bluetooth fallback does not connect | Check that Bluetooth is on and Nearby devices permissions are granted on both phones (location on Android 10–11). If denied, the Permissions panel reports that BLE links are disabled and JumpVoice skips Bluetooth. |
 | No voice from the motorcycle intercom | Confirm the intercom is paired as a communication device (HFP/SCO) and grant microphone permission. Bluetooth SCO quality depends on the intercom. |
 | Session stops when the intercom disconnects | This is intentional: JumpVoice does not fall back to the phone speaker. Reconnect the intercom and start again. |
 | Auto-start does not work after reboot | Android requires the app to become visible once to arm the microphone foreground service. Open JumpVoice and check the armed state. |
@@ -131,7 +137,8 @@ Optional donations are available through GitHub Sponsors. Donations do not unloc
 ## Limits of version 1
 
 - 2–4 nodes, full-duplex group audio, no accounts, no chat/files/location.
-- No TURN relay; internet P2P works only when ICE finds a direct route.
+- Internet pairing uses a public encrypted rendezvous service (`ntfy.sh`); audio never passes through it. No TURN relay, so internet P2P works only when ICE finds a direct route.
 - No acoustic echo cancellation; use an earpiece or Bluetooth intercom for full-duplex use.
 - Group key uses a shared secret without forward secrecy; create a new group to remove or rotate membership.
+- Wi-Fi Direct may require accepting Android's system **“Invitation to connect”** dialog on the receiving phone; third-party apps cannot approve it automatically. Bluetooth and Internet P2P fallback remain automatic.
 - Physical radio behavior (Wi-Fi Direct, BLE L2CAP, SCO and auto-start) must be validated on real Android phones; emulators cannot exercise those radios.

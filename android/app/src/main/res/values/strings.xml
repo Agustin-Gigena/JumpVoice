@@ -60,6 +60,8 @@
     <string name="advanced_settings_desc">Equalizer, effects, compressor, extra latency and connection announcement</string>
     <string name="transport_automatic_title">Automatic connection</string>
     <string name="transport_automatic_desc">Wi‑Fi Direct → Bluetooth → Internet P2P</string>
+    <string name="transport_wifi_direct_hint">Wi‑Fi Direct may ask the other phone to accept the Android “Invitation to connect” dialog; otherwise JumpVoice falls back to Bluetooth or Internet P2P.</string>
+    <string name="transport_connection_note">Wi‑Fi Direct may show the Android “Invitation to connect” dialog on the other phone; it must be accepted there. JumpVoice cannot accept it automatically and otherwise continues with Bluetooth and Internet P2P. Bluetooth links need Bluetooth on and Nearby devices permission on both phones.</string>
     <string name="transport_wifi_direct">Wi-Fi Direct</string>
     <string name="transport_bluetooth">Bluetooth</string>
     <string name="transport_internet">Internet P2P</string>
@@ -97,7 +99,7 @@
     <string name="restore_defaults">Restore defaults</string>
     <string name="advanced_saved_note">Saved on this device and applied to audio sessions.</string>
     <string name="internet_p2p_title">Internet P2P</string>
-    <string name="internet_p2p_desc">Serverless direct link across networks; no TURN relay is used.</string>
+    <string name="internet_p2p_desc">Direct link across networks; pairs automatically using the session code. No TURN relay is used.</string>
     <string name="internet_requires_session">Start a voice session on Home before creating or joining an internet link.</string>
     <string name="internet_status_label">Internet link: %1$s</string>
     <string name="internet_state_none">not started</string>
@@ -118,7 +120,7 @@
     <string name="internet_join_offer">Join internet offer</string>
     <string name="internet_scan_offer">Scan offer QR</string>
     <string name="internet_answer_explain">Show this answer code or QR to the participant who created the offer.</string>
-    <string name="internet_no_turn_note">JumpVoice does not use a TURN relay. If the networks block a direct route, the internet link is reported as unavailable.</string>
+    <string name="internet_no_turn_note">Audio travels directly between phones (no TURN relay). Initial pairing uses an encrypted public service; it only exchanges connection codes.</string>
     <string name="error_internet">Could not start or join the internet link.</string>
     <string name="scan_qr">Scan QR</string>
     <string name="scan_qr_prompt">Scan the invite QR</string>

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.location.LocationManager
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -304,7 +305,10 @@ class AndroidTransportFactory(
             facade = AndroidWifiP2pFacade(app),
             socketFactory = AndroidP2pSocketFactory,
             scope = scope,
-            locationEnabled = { app.getSystemService(LocationManager::class.java)?.isLocationEnabled == true },
+            locationEnabled = {
+                Build.VERSION.SDK_INT >= 33 ||
+                    app.getSystemService(LocationManager::class.java)?.isLocationEnabled == true
+            },
             ioDispatcher = Dispatchers.IO,
         )
         LinkKind.BLE_L2CAP -> BleL2capTransport(

@@ -39,8 +39,9 @@ class WifiDirectTransport(
     private val peers = mutableMapOf<String, Peer>()
     private var inGroup = false
     private var isOwner = false
-    private var pendingFormation = false
     private var connectingTo: String? = null
+    private var connectRetryJob: Job? = null
+    private var connectRetryCount = 0
     private var discoveryJob: Job? = null
     private var serverJob: Job? = null
     private var clientJob: Job? = null
@@ -62,7 +63,6 @@ class WifiDirectTransport(
         onState(TransportState.STARTING)
         try {
             facade.start(SERVICE_INSTANCE, SERVICE_TYPE, txt(), ::onService, ::onConnectionChanged, ::onFailure)
-            facade.discoverServices()
         } catch (_: SecurityException) {
             report(TransportState.UNAVAILABLE)
             return
@@ -76,7 +76,7 @@ class WifiDirectTransport(
                     currentTag = core.discoveryTag(epoch).toHex()
                     facade.updateLocalService(SERVICE_INSTANCE, SERVICE_TYPE, txt())
                 }
-                if (!inGroup && connectingTo == null && !pendingFormation) facade.discoverServices()
+                if (!inGroup && connectingTo == null) facade.discoverServices()
             }
         }
     }
@@ -89,32 +89,54 @@ class WifiDirectTransport(
     )
 
     private fun onService(device: P2pDevice, record: Map<String, String>) {
-        if (!started || record["tag"] != currentTag) return
-        val peerNodeId = record["node"]?.lowercase() ?: return
-        if (peerNodeId == localNodeId) return
+        val recordTag = record["tag"]?.lowercase()?.take(16) ?: return
+        val localPrefix = localNodeId.takeLast(8)
+        val peerNodeId = record["node"]?.lowercase()?.takeLast(8) ?: return
+        if (!started || recordTag != currentTag.take(16)) return
+        if (peerNodeId == localPrefix) return
         peers[device.deviceAddress] = Peer(device.deviceAddress, device.deviceName, peerNodeId, record["go"] == "1")
-        if (inGroup || pendingFormation || connectingTo != null) return
-        val known = peers.values.toList()
-        val knownOwners = known.filter { it.isGo }
-        if (knownOwners.isNotEmpty()) {
-            connectAsClient(knownOwners.minByOrNull { it.nodeId } ?: return)
-            return
+        if (inGroup || connectingTo != null) return
+        val target = peers.values.minByOrNull { it.nodeId } ?: return
+        val ownerIntent = if (localPrefix < target.nodeId) {
+            GROUP_OWNER_INTENT_MAX
+        } else {
+            GROUP_OWNER_INTENT_MIN
         }
-        val smallest = known.minByOrNull { it.nodeId } ?: return
-        if (localNodeId < smallest.nodeId) {
-            pendingFormation = true
-            facade.createGroup { ok ->
-                pendingFormation = false
-                if (!ok) report(TransportState.UNAVAILABLE)
-            }
-        }
+        connectToPeer(target, ownerIntent)
     }
 
-    private fun connectAsClient(peer: Peer) {
+    private fun connectToPeer(peer: Peer, ownerIntent: Int, retry: Boolean = false) {
+        if (connectingTo != null) return
+        if (!retry) {
+            connectRetryJob?.cancel()
+            connectRetryCount = 0
+        }
         connectingTo = peer.address
-        facade.connect(peer.address, GROUP_OWNER_INTENT_MIN) { ok ->
+        facade.connect(peer.address, ownerIntent) { ok, reason ->
+            if (ok) {
+                connectRetryCount = 0
+                return@connect
+            }
             connectingTo = null
-            if (!ok) report(TransportState.UNAVAILABLE)
+            if (started && !inGroup && reason == 0 && connectRetryCount < MAX_CONNECT_RETRIES) {
+                connectRetryCount++
+                connectRetryJob?.cancel()
+                connectRetryJob = scope.launch {
+                    delay(CONNECT_RETRY_DELAY_MS)
+                    if (started && !inGroup && connectingTo == null) {
+                        val latest = peers[peer.address] ?: peer
+                        val intent = if (localNodeId.takeLast(8) < latest.nodeId) {
+                            GROUP_OWNER_INTENT_MAX
+                        } else {
+                            GROUP_OWNER_INTENT_MIN
+                        }
+                        connectToPeer(latest, intent, retry = true)
+                    }
+                }
+            } else {
+                connectRetryCount = 0
+                report(TransportState.UNAVAILABLE)
+            }
         }
     }
 
@@ -123,12 +145,23 @@ class WifiDirectTransport(
         facade.requestConnectionInfo { info ->
             if (!started) return@requestConnectionInfo
             if (info == null) {
-                if (inGroup) resetGroupState()
+                if (inGroup) {
+                    resetGroupState()
+                } else if (connectingTo != null) {
+                    connectingTo = null
+                    connectRetryJob?.cancel()
+                    connectRetryCount = 0
+                    report(TransportState.STARTING)
+                    if (started) runCatching { facade.discoverServices() }
+                }
                 return@requestConnectionInfo
             }
             val wasInGroup = inGroup
             inGroup = true
             isOwner = info.isGroupOwner
+            connectingTo = null
+            connectRetryJob?.cancel()
+            connectRetryCount = 0
             if (!wasInGroup) {
                 facade.updateLocalService(SERVICE_INSTANCE, SERVICE_TYPE, txt())
                 report(TransportState.ACTIVE)
@@ -192,8 +225,10 @@ class WifiDirectTransport(
     private fun resetGroupState() {
         inGroup = false
         isOwner = false
-        pendingFormation = false
         connectingTo = null
+        connectRetryJob?.cancel()
+        connectRetryJob = null
+        connectRetryCount = 0
         serverJob?.cancel()
         serverJob = null
         clientJob?.cancel()
@@ -210,6 +245,8 @@ class WifiDirectTransport(
         if (!started) return
         started = false
         discoveryJob?.cancel(); discoveryJob = null
+        connectRetryJob?.cancel(); connectRetryJob = null
+        connectRetryCount = 0
         serverJob?.cancel(); serverJob = null
         clientJob?.cancel(); clientJob = null
         runCatching { serverSocket?.close() }; serverSocket = null
@@ -218,11 +255,12 @@ class WifiDirectTransport(
         runCatching { facade.removeGroup() }
         runCatching { facade.stop() }
         peers.clear()
-        inGroup = false; isOwner = false; pendingFormation = false; connectingTo = null
+        inGroup = false; isOwner = false; connectingTo = null
         onState?.invoke(TransportState.STOPPED)
     }
 
     private fun onFailure(message: String) {
+        android.util.Log.w("JumpVoiceWifi", "transport failure=$message")
         if (started) report(TransportState.UNAVAILABLE)
     }
 
@@ -237,6 +275,9 @@ class WifiDirectTransport(
         const val MAX_QUEUED_BYTES = 256 * 1024
         const val DEFAULT_DISCOVERY_INTERVAL_MS = 10_000L
         const val GROUP_OWNER_INTENT_MIN = 0
+        const val GROUP_OWNER_INTENT_MAX = 15
+        const val CONNECT_RETRY_DELAY_MS = 1_500L
+        const val MAX_CONNECT_RETRIES = 5
         const val SERVICE_INSTANCE = "_jv"
         const val SERVICE_TYPE = "_jv._tcp"
     }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.io.Closeable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -48,6 +49,8 @@ private class FakeCore : SessionCore {
     var connectedKinds: Set<LinkKind> = emptySet()
     var internetStateValue = "none"
     var internetOffers = 0
+    var pairingTopicValue = ""
+    override fun pairingTopic() = pairingTopicValue
     val muted = mutableListOf<Boolean>()
     var stopped = false
     val linked = mutableListOf<Pair<LinkKind, String?>>()
@@ -130,6 +133,25 @@ private class FakePermissions : RuntimePermissions {
     override fun missingForArming(): List<String> = missingArm
 }
 
+private class RecordingPairingSignalClient : PairingSignalClient {
+    val subscribed = mutableListOf<String>()
+    val published = mutableListOf<PairingSignal>()
+
+    override fun publish(topic: String, signal: PairingSignal): Boolean {
+        published += signal
+        return true
+    }
+
+    override fun subscribe(
+        topic: String,
+        onOpen: () -> Unit,
+        onSignal: (PairingSignal) -> Unit,
+    ): Closeable {
+        subscribed += topic
+        return Closeable { }
+    }
+}
+
 private class FakeTransportFactory : TransportFactory {
     val adapters = mutableListOf<TransportAdapter>()
     val startedKinds = mutableListOf<LinkKind>()
@@ -150,7 +172,11 @@ private class FakeTransportFactory : TransportFactory {
     }
 }
 
-private class Fixture(scope: TestScope, announceDelaySeconds: Int = 0) {
+private class Fixture(
+    scope: TestScope,
+    announceDelaySeconds: Int = 0,
+    pairingSignalClient: PairingSignalClient = NoopPairingSignalClient,
+) {
     val triggers = FakeTriggerRepository()
     val groups = FakeGroupProvider()
     val cores = FakeCoreFactory()
@@ -180,6 +206,7 @@ private class Fixture(scope: TestScope, announceDelaySeconds: Int = 0) {
         runtimePermissions = permissions,
         transportFactory = transports,
         audioCue = cue,
+        pairingSignalClient = pairingSignalClient,
     )
 
     fun addTrigger(trigger: BluetoothTrigger) = triggers.store.value.let { triggers.store.value = it + trigger }
@@ -536,6 +563,20 @@ class SessionCoordinatorTest {
     }
 
     @Test
+    fun localLinkClearsFallbackNotice() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(LOCAL_BLE_GRACE_MS)
+        runCurrent()
+        assertEquals(TransportFallback.TO_BLUETOOTH, f.coordinator.status.value.transportFallback)
+        f.cores.core.connectedKinds = setOf(LinkKind.BLE_L2CAP)
+        advanceTimeBy(FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(null, f.coordinator.status.value.transportFallback)
+    }
+
+    @Test
     fun manualInternetOfferIsNotReplacedByAutomaticFallback() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
@@ -588,6 +629,19 @@ class SessionCoordinatorTest {
         assertEquals(1, f.cores.core.internetOffers)
         assertEquals(TransportFallback.TO_INTERNET, f.coordinator.status.value.transportFallback)
         assertNotNull(f.coordinator.status.value.internetFallbackOffer)
+    }
+
+    @Test
+    fun internetFallbackStartsAutomaticPairing() = runTest {
+        val signal = RecordingPairingSignalClient()
+        val f = Fixture(this, pairingSignalClient = signal)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.pairingTopicValue = "pairing-topic"
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS)
+        runCurrent()
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(listOf("pairing-topic"), signal.subscribed)
     }
 
     @Test

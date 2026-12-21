@@ -42,8 +42,9 @@ triggers and premium support.
   mesh forwarding.
 - Internal 48 kHz processing with `cpal`, optional `nnnoiseless` and Opus
   20 ms mono frames.
-- Local transports: Wi-Fi Direct and Bluetooth LE L2CAP CoC. Internet P2P uses
-  `str0m` with manual SDP/ICE signaling, public STUN and no TURN relay.
+- Local transports: Wi-Fi Direct and Bluetooth LE L2CAP CoC, tried first.
+  Internet P2P uses `str0m`, automatic encrypted SDP/ICE signaling through a
+  public rendezvous service (`ntfy.sh`), public STUN and no TURN relay.
 - Bluetooth intercom triggers with notification confirmation (default) or
   opt-in hands-free foreground service.
 - Independent microphone and playback DSP chains: gain, optional noise
