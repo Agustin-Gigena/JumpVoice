@@ -77,7 +77,7 @@ bash scripts/build-android.sh
 ```
 
 The debug APK is written to
-`android/app/build/outputs/apk/debug/app-debug.apk`. Release signing keys and
+`android/app/build/outputs/apk/github/debug/app-github-debug.apk`. Release signing keys and
 production ad unit IDs are provided through environment variables and GitHub
 Actions secrets; they are never committed.
 

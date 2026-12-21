@@ -84,7 +84,7 @@ bash scripts/build-android.sh
 ```
 
 El APK de debug se escribe en
-`android/app/build/outputs/apk/debug/app-debug.apk`. Las claves de firma de
+`android/app/build/outputs/apk/github/debug/app-github-debug.apk`. Las claves de firma de
 release y los IDs de unidades de anuncios de producción se pasan por variables
 de entorno y secretos de GitHub Actions; nunca se commitean.
 

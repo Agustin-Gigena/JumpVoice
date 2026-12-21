@@ -76,22 +76,22 @@ trigger_for() {
 
 if [ "$DRY_RUN" = "1" ]; then
   echo "[dry-run] build: bash scripts/build-android.sh"
-  echo "[dry-run] build: (cd android && gradle :app:assembleDebugAndroidTest)"
+  echo "[dry-run] build: (cd android && gradle :app:assembleGithubDebugAndroidTest)"
   for index in "${!DEVICES[@]}"; do
     serial="${DEVICES[$index]}"
     trigger="$(trigger_for "$serial")"
-    echo "[dry-run] adb -s $serial install -r -t android/app/build/outputs/apk/debug/app-debug.apk"
-    echo "[dry-run] adb -s $serial install -r -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+    echo "[dry-run] adb -s $serial install -r -t android/app/build/outputs/apk/github/debug/app-github-debug.apk"
+    echo "[dry-run] adb -s $serial install -r -t android/app/build/outputs/apk/androidTest/github/debug/app-github-debug-androidTest.apk"
     echo "[dry-run] adb -s $serial shell am instrument -w -e deviceLab true -e class $TEST_CLASS -e scenario $SCENARIO -e invite $TEST_INVITE -e nodeIndex $index -e soakSeconds $SOAK_SECONDS ${trigger:+-e triggerAddress $trigger} $RUNNER"
   done
   exit 0
 fi
 
 bash scripts/build-android.sh
-(cd android && gradle :app:assembleDebugAndroidTest)
+(cd android && gradle :app:assembleGithubDebugAndroidTest)
 
-APK_APP="android/app/build/outputs/apk/debug/app-debug.apk"
-APK_TEST="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+APK_APP="android/app/build/outputs/apk/github/debug/app-github-debug.apk"
+APK_TEST="android/app/build/outputs/apk/androidTest/github/debug/app-github-debug-androidTest.apk"
 mkdir -p "$ARTIFACTS"
 declare -a PIDS=()
 declare -a LOGS=()

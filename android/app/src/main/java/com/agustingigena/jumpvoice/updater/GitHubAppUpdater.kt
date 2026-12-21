@@ -118,7 +118,7 @@ class GitHubAppUpdater(
     override val currentVersion: String = BuildConfig.VERSION_NAME,
     private val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
 ) : AppUpdater {
-    override val enabled: Boolean = !isPlayStoreInstall(context)
+    override val enabled: Boolean = BuildConfig.UPDATER_ENABLED && !isPlayStoreInstall(context)
 
     override suspend fun checkForUpdate(): AvailableUpdate? = withContext(ioDispatcher) {
         val json = fetchText(GitHubReleaseParser.RELEASES_URL)

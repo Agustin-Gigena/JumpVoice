@@ -26,10 +26,22 @@ android {
         applicationId = "com.agustingigena.jumpvoice"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.2.1"
+        versionCode = 6
+        versionName = "1.2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["admobAppId"] = debugAdmobAppId
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("github") {
+            dimension = "distribution"
+            buildConfigField("boolean", "UPDATER_ENABLED", "true")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "UPDATER_ENABLED", "false")
+        }
     }
 
     signingConfigs {
@@ -135,6 +147,9 @@ tasks.register("verifyReleaseConfig") {
     }
 }
 
-tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+tasks.matching {
+    (it.name.startsWith("assemble") || it.name.startsWith("bundle")) &&
+        it.name.endsWith("Release")
+}.configureEach {
     dependsOn("verifyReleaseConfig")
 }

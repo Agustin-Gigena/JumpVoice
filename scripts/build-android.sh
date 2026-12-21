@@ -48,6 +48,6 @@ cargo run -p jumpvoice-bindings --bin uniffi-bindgen -- generate \
 
 echo "[3/3] Building debug APK"
 cd android
-"$GRADLE" :app:assembleDebug
+"$GRADLE" :app:assembleGithubDebug
 
-echo "APK: $ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
+echo "APK: $ROOT/android/app/build/outputs/apk/github/debug/app-github-debug.apk"
