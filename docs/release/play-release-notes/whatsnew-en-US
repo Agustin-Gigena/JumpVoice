@@ -1,6 +1,5 @@
-• New dark theme by default.
-• Group history to reopen groups you created or joined.
-• More reliable Wi-Fi Direct, Bluetooth and automatic Internet P2P pairing.
-• Optional anonymous error reports that you can decline.
-• Smaller install size and better crash diagnostics.
-• Stability fixes.
+• Internet P2P fallback now connects automatically.
+• Guided mic and sound test with 3 phrases and 3 beeps.
+• Audio profiles per Bluetooth device plus a built-in phone profile.
+• Fixed low microphone level on some Samsung devices.
+• Audio and stability fixes.

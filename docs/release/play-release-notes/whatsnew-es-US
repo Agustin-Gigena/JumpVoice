@@ -1,6 +1,5 @@
-• Nuevo tema oscuro por defecto.
-• Historial de grupos para volver a grupos que creaste o a los que te uniste.
-• Conexión más estable por Wi-Fi Direct, Bluetooth e Internet P2P automático.
-• Reportes anónimos de errores opcionales que podés rechazar.
-• Correcciones de estabilidad.
-• Menor tamaño de instalación y mejores diagnósticos de errores.
+• El fallback a Internet P2P ahora se conecta automáticamente.
+• Prueba guiada de micrófono y sonido con 3 frases y 3 pitidos.
+• Perfiles de audio por dispositivo Bluetooth y perfil integrado del teléfono.
+• Corregido el nivel bajo del micrófono en algunos Samsung.
+• Correcciones de audio y estabilidad.
