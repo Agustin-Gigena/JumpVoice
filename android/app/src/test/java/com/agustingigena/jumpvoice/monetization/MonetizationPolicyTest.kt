@@ -74,4 +74,22 @@ class MonetizationPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun doesNotRequestConsentAgainWhenUserDeniedIt() {
+        assertFalse(
+            shouldRequestAdConsent(
+                eligibleIdleHome.copy(adsAllowedByConsent = false, adsConsentDenied = true),
+            ),
+        )
+    }
+
+    @Test
+    fun retriesTransientAdFailuresWithBackoff() {
+        org.junit.Assert.assertEquals(15_000L, adRetryDelayMs(0))
+        org.junit.Assert.assertEquals(30_000L, adRetryDelayMs(1))
+        org.junit.Assert.assertEquals(60_000L, adRetryDelayMs(2))
+        org.junit.Assert.assertEquals(120_000L, adRetryDelayMs(3))
+        org.junit.Assert.assertEquals(300_000L, adRetryDelayMs(10))
+    }
 }

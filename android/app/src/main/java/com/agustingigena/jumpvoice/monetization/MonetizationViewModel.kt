@@ -5,6 +5,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.agustingigena.jumpvoice.data.SettingsStore
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +19,8 @@ data class MonetizationState(
     val billingAvailable: Boolean = false,
     val priceLabel: String? = null,
     val adsAllowed: Boolean = false,
-    val consentRequested: Boolean = false,
+    val adsConsentDenied: Boolean = false,
+    val consentRetryToken: Int = 0,
     val message: PremiumMessage? = null,
 )
 
@@ -28,6 +31,9 @@ class MonetizationViewModel(application: Application) : AndroidViewModel(applica
     private val _state = MutableStateFlow(MonetizationState())
     val state: StateFlow<MonetizationState> = _state.asStateFlow()
     private var playPremium: Boolean? = null
+    private var consentRequestInFlight = false
+    private var consentFailures = 0
+    private var pendingConsentRetry: Job? = null
 
     init {
         viewModelScope.launch {
@@ -61,11 +67,32 @@ class MonetizationViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun requestConsent(activity: Activity) {
-        if (_state.value.consentRequested) return
-        _state.update { it.copy(consentRequested = true) }
+        val current = _state.value
+        if (current.adsAllowed || current.adsConsentDenied || consentRequestInFlight) return
+        consentRequestInFlight = true
         viewModelScope.launch {
-            val allowed = consentManager.requestConsent(activity)
-            _state.update { it.copy(adsAllowed = allowed) }
+            val result = consentManager.requestConsent(activity)
+            consentRequestInFlight = false
+            when (result) {
+                AdConsentResult.ALLOWED -> {
+                    consentFailures = 0
+                    _state.update { it.copy(adsAllowed = true, adsConsentDenied = false) }
+                }
+                AdConsentResult.DENIED -> {
+                    consentFailures = 0
+                    _state.update { it.copy(adsAllowed = false, adsConsentDenied = true) }
+                }
+                AdConsentResult.ERROR -> {
+                    _state.update { it.copy(adsAllowed = false) }
+                    val retryDelayMs = adRetryDelayMs(consentFailures)
+                    consentFailures += 1
+                    pendingConsentRetry?.cancel()
+                    pendingConsentRetry = viewModelScope.launch {
+                        delay(retryDelayMs)
+                        _state.update { it.copy(consentRetryToken = it.consentRetryToken + 1) }
+                    }
+                }
+            }
         }
     }
 
@@ -87,6 +114,7 @@ class MonetizationViewModel(application: Application) : AndroidViewModel(applica
     }
 
     override fun onCleared() {
+        pendingConsentRetry?.cancel()
         billing.close()
         super.onCleared()
     }

@@ -26,7 +26,7 @@ android {
         applicationId = "com.agustingigena.jumpvoice"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
+        versionCode = 9
         versionName = "1.2.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["admobAppId"] = debugAdmobAppId

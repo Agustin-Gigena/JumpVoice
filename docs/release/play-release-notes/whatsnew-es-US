@@ -2,4 +2,5 @@
 • Prueba guiada de micrófono y sonido con 3 frases y 3 pitidos.
 • Perfiles de audio por dispositivo Bluetooth y perfil integrado del teléfono.
 • Corregido el nivel bajo del micrófono en algunos Samsung.
+• Corregido que los anuncios a veces no aparecieran tras un error transitorio.
 • Correcciones de audio y estabilidad.

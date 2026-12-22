@@ -180,9 +180,10 @@ fun JumpVoiceApp(
         sessionActive = sessionActive,
         premium = monetization.premium,
         adsAllowedByConsent = monetization.adsAllowed,
+        adsConsentDenied = monetization.adsConsentDenied,
     )
     val showBanner = shouldShowHomeBanner(adState)
-    LaunchedEffect(shouldRequestAdConsent(adState)) {
+    LaunchedEffect(shouldRequestAdConsent(adState), monetization.consentRetryToken) {
         if (shouldRequestAdConsent(adState)) {
             onRequestConsent()
         }

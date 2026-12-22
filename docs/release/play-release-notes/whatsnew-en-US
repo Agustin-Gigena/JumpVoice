@@ -2,4 +2,5 @@
 • Guided mic and sound test with 3 phrases and 3 beeps.
 • Audio profiles per Bluetooth device plus a built-in phone profile.
 • Fixed low microphone level on some Samsung devices.
+• Fixed ads sometimes not appearing after a transient connection or consent error.
 • Audio and stability fixes.
