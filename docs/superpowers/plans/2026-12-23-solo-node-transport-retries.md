@@ -105,7 +105,11 @@ mod tests {
             verifier.tick(5_000, nonce(3)),
             Some(VerifyAction::SendChallenge(nonce(3)))
         );
-        assert_eq!(verifier.tick(10_000, nonce(4)), Some(VerifyAction::Failed));
+        assert_eq!(
+            verifier.tick(10_000, nonce(4)),
+            Some(VerifyAction::SendChallenge(nonce(4)))
+        );
+        assert_eq!(verifier.tick(15_000, nonce(5)), Some(VerifyAction::Failed));
         assert!(!verifier.is_verified());
     }
 }
