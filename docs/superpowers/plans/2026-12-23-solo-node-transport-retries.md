@@ -239,7 +239,7 @@ git commit -m "feat(bindings): add link verification state machine"
   - `TransportPolicy.higherThan(carrier: ConnectionTransport?): List<ConnectionTransport>`
   - `TransportPolicy.highest(transports: Set<ConnectionTransport>): ConnectionTransport?`
   - `TransportPolicy.probeWindowMs(kind: LinkKind): Long`
-  - `TransportPolicy.initialDeadlineMs(kind: LinkKind): Long?`
+  - `TransportPolicy.initialDeadlineMs(transport: ConnectionTransport): Long?`
   - `TransportPolicy.retryDue(elapsedMs: Long, lastProbeRoundStartMs: Long?): Boolean`
 
 - [ ] **Step 1: Escribir el test de la política**
@@ -301,9 +301,9 @@ class TransportPolicyTest {
     fun probeWindowsAndRetryCadenceMatchSpec() {
         assertEquals(8_000L, TransportPolicy.probeWindowMs(LinkKind.WIFI_DIRECT))
         assertEquals(7_000L, TransportPolicy.probeWindowMs(LinkKind.BLE_L2CAP))
-        assertEquals(8_000L, TransportPolicy.initialDeadlineMs(LinkKind.WIFI_DIRECT))
-        assertEquals(15_000L, TransportPolicy.initialDeadlineMs(LinkKind.BLE_L2CAP))
-        assertNull(TransportPolicy.initialDeadlineMs(LinkKind.INTERNET))
+        assertEquals(8_000L, TransportPolicy.initialDeadlineMs(ConnectionTransport.WIFI_DIRECT))
+        assertEquals(15_000L, TransportPolicy.initialDeadlineMs(ConnectionTransport.BLE_L2CAP))
+        assertNull(TransportPolicy.initialDeadlineMs(ConnectionTransport.INTERNET))
         assertFalse(TransportPolicy.retryDue(29_999L, 0L))
         assertTrue(TransportPolicy.retryDue(30_000L, 0L))
         assertTrue(TransportPolicy.retryDue(30_000L, null))
@@ -352,9 +352,10 @@ internal object TransportPolicy {
         LinkKind.BLE_L2CAP -> BLE_PROBE_MS
     }
 
-    fun initialDeadlineMs(kind: LinkKind): Long? = when (kind) {
-        LinkKind.WIFI_DIRECT -> INITIAL_BLE_GRACE_MS
-        LinkKind.BLE_L2CAP -> INITIAL_INTERNET_FALLBACK_MS
+    fun initialDeadlineMs(transport: ConnectionTransport): Long? = when (transport) {
+        ConnectionTransport.WIFI_DIRECT -> INITIAL_BLE_GRACE_MS
+        ConnectionTransport.BLE_L2CAP -> INITIAL_INTERNET_FALLBACK_MS
+        ConnectionTransport.INTERNET -> null
     }
 
     fun retryDue(elapsedMs: Long, lastProbeRoundStartMs: Long?): Boolean =
@@ -936,7 +937,7 @@ private fun stepInitialFallbackLocked(core: SessionCore) {
     val current = baseTransport ?: return
     if (current == ConnectionTransport.INTERNET) return
     val kind = current.toLinkKind()
-    val deadline = TransportPolicy.initialDeadlineMs(kind) ?: return
+    val deadline = TransportPolicy.initialDeadlineMs(current) ?: return
     val unavailable = adapters[kind] == null &&
         transportStates[kind] in setOf(TransportState.PERMISSION_DENIED, TransportState.UNAVAILABLE)
     if (transportElapsedMs < deadline && !unavailable) return
