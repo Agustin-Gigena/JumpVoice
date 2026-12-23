@@ -500,8 +500,17 @@ impl InnerSession {
     }
 
     fn remove_link(&mut self, link_id: i64) -> Option<LinkIo> {
+        let was_verified = self.links.get(&link_id).is_some_and(LinkState::verified);
+        self.remove_link_with_verification(link_id, was_verified)
+    }
+
+    fn remove_link_with_verification(
+        &mut self,
+        link_id: i64,
+        was_verified: bool,
+    ) -> Option<LinkIo> {
         let removed = self.links.remove(&link_id)?;
-        if removed.verified() {
+        if was_verified {
             if let Some(peer) = removed.peer {
                 let still_connected = self
                     .links
@@ -986,6 +995,7 @@ impl InnerSession {
             let Some(nonce) = random_verify_nonce() else {
                 continue;
             };
+            let was_verified = self.links.get(&id).is_some_and(LinkState::verified);
             let action = self
                 .links
                 .get_mut(&id)
@@ -993,7 +1003,7 @@ impl InnerSession {
                 .and_then(|verifier| verifier.tick(now_ms, nonce));
             match action {
                 Some(VerifyAction::SendChallenge(nonce)) => challenges.push((id, nonce)),
-                Some(VerifyAction::Failed) => failed.push(id),
+                Some(VerifyAction::Failed) => failed.push((id, was_verified)),
                 _ => {}
             }
         }
@@ -1002,8 +1012,8 @@ impl InnerSession {
         }
         let had_failures = !failed.is_empty();
         let mut closed = Vec::new();
-        for id in failed {
-            let Some(io) = self.remove_link(id) else {
+        for (id, was_verified) in failed {
+            let Some(io) = self.remove_link_with_verification(id, was_verified) else {
                 continue;
             };
             if matches!(io, LinkIo::Internet) {
