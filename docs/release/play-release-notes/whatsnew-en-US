@@ -1,6 +1,4 @@
-• Internet P2P fallback now connects automatically.
-• Guided mic and sound test with 3 phrases and 3 beeps.
-• Audio profiles per Bluetooth device plus a built-in phone profile.
-• Fixed low microphone level on some Samsung devices.
-• Fixed ads sometimes not appearing after a transient connection or consent error.
-• Audio and stability fixes.
+• Solo sessions now wait for teammates and retry transports automatically.
+• Connections are verified end to end before the app reports them as connected.
+• Wi-Fi Direct, Bluetooth and Internet P2P now fall back automatically without manual offers.
+• Added a guided microphone and sound test, plus per-device audio profiles.

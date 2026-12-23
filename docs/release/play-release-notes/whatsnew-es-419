@@ -1,6 +1,4 @@
-• El fallback a Internet P2P ahora se conecta automáticamente.
-• Prueba guiada de micrófono y sonido con 3 frases y 3 pitidos.
-• Perfiles de audio por dispositivo Bluetooth y perfil integrado del teléfono.
-• Corregido el nivel bajo del micrófono en algunos Samsung.
-• Corregido que los anuncios a veces no aparecieran tras un error transitorio.
-• Correcciones de audio y estabilidad.
+• Las sesiones en solitario esperan compañeros y reintentan los transportes automáticamente.
+• Las conexiones se verifican de extremo a extremo antes de mostrarse como conectadas.
+• Wi‑Fi Direct, Bluetooth e Internet P2P ahora pasan al siguiente método automáticamente, sin ofertas manuales.
+• Nueva prueba guiada de micrófono y sonido, y perfiles de audio por dispositivo.
