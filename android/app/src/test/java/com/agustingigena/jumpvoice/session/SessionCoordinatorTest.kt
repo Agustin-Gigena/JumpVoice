@@ -136,6 +136,7 @@ private class FakePermissions : RuntimePermissions {
 
 private class RecordingPairingSignalClient : PairingSignalClient {
     val subscribed = mutableListOf<String>()
+    val closed = mutableListOf<String>()
     val published = mutableListOf<PairingSignal>()
 
     override fun publish(topic: String, signal: PairingSignal): Boolean {
@@ -149,31 +150,47 @@ private class RecordingPairingSignalClient : PairingSignalClient {
         onSignal: (PairingSignal) -> Unit,
     ): Closeable {
         subscribed += topic
-        return Closeable { }
+        return Closeable { closed += topic }
+    }
+}
+
+private class FakeTransportAdapter(
+    override val kind: LinkKind,
+    private val onStart: (LinkKind) -> Unit,
+    private val onStop: (LinkKind) -> Unit,
+    private val startState: () -> TransportState = { TransportState.ACTIVE },
+) : TransportAdapter {
+    var started = false
+    var stopped = false
+    var startCount = 0
+    override fun start(core: SessionCore, onState: (TransportState) -> Unit) {
+        started = true
+        startCount += 1
+        onStart(kind)
+        onState(startState())
+    }
+
+    override fun stop() {
+        stopped = true
+        onStop(kind)
     }
 }
 
 private class FakeTransportFactory : TransportFactory {
-    val adapters = mutableListOf<TransportAdapter>()
+    val adapters = mutableListOf<FakeTransportAdapter>()
     val startedKinds = mutableListOf<LinkKind>()
     val stoppedKinds = mutableListOf<LinkKind>()
+    var startStateFor: (LinkKind, Int) -> TransportState = { _, _ -> TransportState.ACTIVE }
+    private val createdByKind = mutableMapOf<LinkKind, Int>()
     override fun create(kind: LinkKind): TransportAdapter {
-        val adapter = object : TransportAdapter {
-            override val kind = kind
-            var started = false
-            var stopped = false
-            override fun start(core: SessionCore, onState: (TransportState) -> Unit) {
-                started = true
-                startedKinds += kind
-                onState(TransportState.ACTIVE)
-            }
-            override fun stop() {
-                stopped = true
-                stoppedKinds += kind
-            }
-        }
-        adapters += adapter
-        return adapter
+        val created = (createdByKind[kind] ?: 0) + 1
+        createdByKind[kind] = created
+        return FakeTransportAdapter(
+            kind = kind,
+            onStart = { startedKinds += it },
+            onStop = { stoppedKinds += it },
+            startState = { startStateFor(kind, created) },
+        ).also { adapters += it }
     }
 }
 
@@ -575,11 +592,11 @@ class SessionCoordinatorTest {
         assertTrue(f.coordinator.startManualSession())
         runCurrent()
         assertEquals(listOf(LinkKind.WIFI_DIRECT), f.transports.startedKinds)
-        advanceTimeBy(LOCAL_BLE_GRACE_MS + FALLBACK_POLL_MS)
+        advanceTimeBy(TransportPolicy.INITIAL_BLE_GRACE_MS + FALLBACK_POLL_MS)
         runCurrent()
         assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.startedKinds)
         assertEquals(listOf(LinkKind.WIFI_DIRECT), f.transports.stoppedKinds)
-        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS - LOCAL_BLE_GRACE_MS + FALLBACK_POLL_MS)
+        advanceTimeBy(TransportPolicy.INITIAL_INTERNET_FALLBACK_MS - TransportPolicy.INITIAL_BLE_GRACE_MS + FALLBACK_POLL_MS)
         runCurrent()
         assertEquals(1, f.cores.core.internetOffers)
         assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.stoppedKinds)
@@ -592,28 +609,49 @@ class SessionCoordinatorTest {
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(30_000L + FALLBACK_POLL_MS)
         runCurrent()
-        assertTrue(LinkKind.WIFI_DIRECT in f.transports.startedKinds)
+        advanceTimeBy(TransportPolicy.RETRY_INTERVAL_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        val wifiAdapters = f.transports.adapters.filter { it.kind == LinkKind.WIFI_DIRECT }
+        assertEquals(2, wifiAdapters.size)
+        assertTrue(wifiAdapters[0].stopped)
+        assertTrue(wifiAdapters[1].started)
+        assertFalse(wifiAdapters[1].stopped)
         assertEquals(setOf(ConnectionTransport.INTERNET), f.coordinator.status.value.connectedTransports)
         assertFalse(LinkKind.BLE_L2CAP in f.transports.startedKinds)
+        advanceTimeBy(TransportPolicy.WIFI_PROBE_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        assertTrue(wifiAdapters[1].stopped)
+        assertEquals(setOf(ConnectionTransport.INTERNET), f.coordinator.status.value.connectedTransports)
     }
 
     @Test
     fun verifiedWifiCandidatePromotesAndStopsInternet() = runTest {
-        val f = Fixture(this)
+        val signal = RecordingPairingSignalClient()
+        val f = Fixture(this, pairingSignalClient = signal)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
-        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
+        f.cores.core.pairingTopicValue = "pairing-topic"
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(30_000L + FALLBACK_POLL_MS)
+        advanceTimeBy(TransportPolicy.INITIAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(listOf("pairing-topic"), signal.subscribed)
+        advanceTimeBy(
+            TransportPolicy.RETRY_INTERVAL_MS - TransportPolicy.INITIAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS,
+        )
+        runCurrent()
+        val wifiProbe = f.transports.adapters.last { it.kind == LinkKind.WIFI_DIRECT }
+        assertTrue(wifiProbe.started)
+        assertFalse(wifiProbe.stopped)
+        assertTrue(signal.closed.isEmpty())
         f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.WIFI_DIRECT)
         advanceTimeBy(FALLBACK_POLL_MS)
         runCurrent()
         assertEquals(setOf(ConnectionTransport.WIFI_DIRECT), f.coordinator.status.value.connectedTransports)
-        assertTrue(LinkKind.WIFI_DIRECT in f.transports.startedKinds)
         assertEquals(ConnectionTransport.WIFI_DIRECT, TransportPolicy.highest(f.coordinator.status.value.connectedTransports))
         assertEquals(null, f.coordinator.status.value.transportFallback)
+        assertEquals(listOf("pairing-topic"), signal.closed)
+        assertEquals(1, f.cores.core.internetOffers)
     }
 
     @Test
@@ -622,10 +660,38 @@ class SessionCoordinatorTest {
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(30_000L + TransportPolicy.WIFI_PROBE_MS + FALLBACK_POLL_MS)
         runCurrent()
+        advanceTimeBy(TransportPolicy.RETRY_INTERVAL_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        val wifiProbe = f.transports.adapters.last { it.kind == LinkKind.WIFI_DIRECT }
+        assertTrue(wifiProbe.started)
+        assertFalse(wifiProbe.stopped)
+        advanceTimeBy(TransportPolicy.WIFI_PROBE_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        assertTrue(wifiProbe.stopped)
         assertEquals(setOf(ConnectionTransport.INTERNET), f.coordinator.status.value.connectedTransports)
-        assertTrue(LinkKind.WIFI_DIRECT in f.transports.stoppedKinds)
+    }
+
+    @Test
+    fun unavailableProbeAdvancesToNextCandidateImmediately() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
+        f.transports.startStateFor = { kind, created ->
+            if (kind == LinkKind.WIFI_DIRECT && created == 2) TransportState.UNAVAILABLE else TransportState.ACTIVE
+        }
+        assertTrue(f.coordinator.startManualSession())
+        runCurrent()
+        advanceTimeBy(TransportPolicy.RETRY_INTERVAL_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        val wifiAdapters = f.transports.adapters.filter { it.kind == LinkKind.WIFI_DIRECT }
+        assertEquals(2, wifiAdapters.size)
+        assertTrue(wifiAdapters[1].started)
+        assertTrue(wifiAdapters[1].stopped)
+        val bleAdapter = f.transports.adapters.last { it.kind == LinkKind.BLE_L2CAP }
+        assertTrue(bleAdapter.started)
+        assertFalse(bleAdapter.stopped)
+        assertEquals(setOf(ConnectionTransport.INTERNET), f.coordinator.status.value.connectedTransports)
     }
 
     @Test
@@ -634,14 +700,123 @@ class SessionCoordinatorTest {
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.failInternetOffer = true
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
+        advanceTimeBy(TransportPolicy.INITIAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()
         assertEquals(1, f.cores.core.internetOffers)
         assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
         f.cores.core.failInternetOffer = false
-        advanceTimeBy(30_000L)
+        advanceTimeBy(TransportPolicy.RETRY_INTERVAL_MS)
         runCurrent()
         assertEquals(2, f.cores.core.internetOffers)
+    }
+
+    @Test
+    fun wifiVerifiedLossAfterInitialWindowKeepsBluetoothBeforeInternet() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.WIFI_DIRECT)
+        assertTrue(f.coordinator.startManualSession())
+        runCurrent()
+        val wifiAdapter = f.transports.adapters.last { it.kind == LinkKind.WIFI_DIRECT }
+        assertTrue(wifiAdapter.started)
+        assertFalse(wifiAdapter.stopped)
+        advanceTimeBy(20_000L)
+        runCurrent()
+        assertEquals(0, f.cores.core.internetOffers)
+        f.cores.core.verifiedTransportValues = emptySet()
+        advanceTimeBy(FALLBACK_POLL_MS)
+        runCurrent()
+        val bleAdapter = f.transports.adapters.last { it.kind == LinkKind.BLE_L2CAP }
+        assertTrue(wifiAdapter.stopped)
+        assertTrue(bleAdapter.started)
+        assertFalse(bleAdapter.stopped)
+        assertEquals(0, f.cores.core.internetOffers)
+        advanceTimeBy(TransportPolicy.BLE_PROBE_MS - FALLBACK_POLL_MS)
+        runCurrent()
+        assertFalse(bleAdapter.stopped)
+        assertEquals(0, f.cores.core.internetOffers)
+        advanceTimeBy(FALLBACK_POLL_MS)
+        runCurrent()
+        assertTrue(bleAdapter.stopped)
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
+    }
+
+    @Test
+    fun bleVerifiedLossFallsToInternetAndRearmsOffer() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        assertTrue(f.coordinator.startManualSession())
+        runCurrent()
+        advanceTimeBy(TransportPolicy.INITIAL_BLE_GRACE_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        val bleAdapter = f.transports.adapters.last { it.kind == LinkKind.BLE_L2CAP }
+        assertTrue(bleAdapter.started)
+        assertFalse(bleAdapter.stopped)
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.BLE_L2CAP)
+        advanceTimeBy(FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(setOf(ConnectionTransport.BLE_L2CAP), f.coordinator.status.value.connectedTransports)
+        assertEquals(0, f.cores.core.internetOffers)
+        f.cores.core.verifiedTransportValues = emptySet()
+        advanceTimeBy(FALLBACK_POLL_MS)
+        runCurrent()
+        assertTrue(bleAdapter.stopped)
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
+        advanceTimeBy(TransportPolicy.RETRY_INTERVAL_MS)
+        runCurrent()
+        assertEquals(2, f.cores.core.internetOffers)
+    }
+
+    @Test
+    fun internetVerifiedLossRearmsOfferAndContinuesRetries() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
+        assertTrue(f.coordinator.startManualSession())
+        runCurrent()
+        assertEquals(0, f.cores.core.internetOffers)
+        f.cores.core.verifiedTransportValues = emptySet()
+        advanceTimeBy(FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
+        assertTrue(f.coordinator.status.value.connectedTransports.isEmpty())
+        advanceTimeBy(TransportPolicy.RETRY_INTERVAL_MS)
+        runCurrent()
+        assertEquals(2, f.cores.core.internetOffers)
+        advanceTimeBy(TransportPolicy.RETRY_INTERVAL_MS)
+        runCurrent()
+        assertEquals(3, f.cores.core.internetOffers)
+        assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
+    }
+
+    @Test
+    fun stopSessionCancelsSupervisorAndStopsEveryAdapter() = runTest {
+        val signal = RecordingPairingSignalClient()
+        val f = Fixture(this, pairingSignalClient = signal)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.pairingTopicValue = "pairing-topic"
+        assertTrue(f.coordinator.startManualSession())
+        runCurrent()
+        advanceTimeBy(TransportPolicy.RETRY_INTERVAL_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(listOf("pairing-topic"), signal.subscribed)
+        assertTrue(signal.closed.isEmpty())
+        val activeAdapters = f.transports.adapters.filter { !it.stopped }
+        assertEquals(listOf(LinkKind.WIFI_DIRECT), activeAdapters.map { it.kind })
+        f.coordinator.stopSession()
+        runCurrent()
+        assertTrue(f.transports.adapters.all { it.stopped })
+        assertEquals(listOf("pairing-topic"), signal.closed)
+        assertTrue(f.cores.core.stopped)
+        val startedSnapshot = f.transports.startedKinds.toList()
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals(startedSnapshot, f.transports.startedKinds)
+        assertEquals(1, f.cores.core.internetOffers)
     }
 
     @Test
@@ -667,7 +842,7 @@ class SessionCoordinatorTest {
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.pairingTopicValue = "pairing-topic"
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
+        advanceTimeBy(TransportPolicy.INITIAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()
         assertEquals(1, f.cores.core.internetOffers)
         assertEquals(listOf("pairing-topic"), signal.subscribed)
@@ -679,7 +854,7 @@ class SessionCoordinatorTest {
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.WIFI_DIRECT)
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
+        advanceTimeBy(TransportPolicy.INITIAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()
         assertEquals(listOf(LinkKind.WIFI_DIRECT), f.transports.startedKinds)
         assertEquals(0, f.cores.core.internetOffers)
@@ -698,7 +873,5 @@ class SessionCoordinatorTest {
 
     private companion object {
         const val FALLBACK_POLL_MS = 250L
-        const val LOCAL_BLE_GRACE_MS = 8_000L
-        const val LOCAL_INTERNET_FALLBACK_MS = 15_000L
     }
 }
