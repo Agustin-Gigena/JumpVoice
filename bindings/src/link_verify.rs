@@ -61,11 +61,13 @@ impl LinkVerifier {
         if now_ms.saturating_sub(self.last_attempt_ms) < VERIFY_INTERVAL_MS {
             return None;
         }
-        self.missed = self.missed.saturating_add(1);
-        if self.missed >= MAX_MISSED_VERIFICATIONS {
-            self.verified = false;
-            self.pending = None;
-            return Some(VerifyAction::Failed);
+        if self.pending.is_some() {
+            self.missed = self.missed.saturating_add(1);
+            if self.missed >= MAX_MISSED_VERIFICATIONS {
+                self.verified = false;
+                self.pending = None;
+                return Some(VerifyAction::Failed);
+            }
         }
         self.pending = Some(next_nonce);
         self.last_attempt_ms = now_ms;
@@ -138,7 +140,11 @@ mod tests {
             verifier.tick(5_000, nonce(3)),
             Some(VerifyAction::SendChallenge(nonce(3)))
         );
-        assert_eq!(verifier.tick(10_000, nonce(4)), Some(VerifyAction::Failed));
+        assert_eq!(
+            verifier.tick(10_000, nonce(4)),
+            Some(VerifyAction::SendChallenge(nonce(4)))
+        );
+        assert_eq!(verifier.tick(15_000, nonce(5)), Some(VerifyAction::Failed));
         assert!(!verifier.is_verified());
     }
 }
