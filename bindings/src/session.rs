@@ -27,6 +27,7 @@ use jumpvoice_core::routing::metric::Transport;
 use jumpvoice_core::routing::router::{ForwardDecision, MeshRouter, RouterConfig, DEFAULT_TTL};
 
 use crate::audio::AudioSettings;
+use crate::link_verify::{LinkVerifier, VerifyAction, VERIFY_NONCE_LEN};
 use crate::FfiError;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -37,6 +38,8 @@ const AUDIO_STREAM: u32 = 1;
 const PACKET_HELLO: u8 = 1;
 const PACKET_AUTH: u8 = 2;
 const PACKET_DATA: u8 = 3;
+const PACKET_VERIFY: u8 = 4;
+const PACKET_VERIFY_ACK: u8 = 5;
 const HELLO_BYTES: usize = 1 + 1 + 16 + 16 + 32;
 const ADVERT_FIXED_BYTES: usize = 16 + 8 + 2;
 const ADVERT_LINK_BYTES: usize = 16 + 1 + 4 + 2;
@@ -112,7 +115,14 @@ struct LinkState {
     peer_hello: Option<Hello>,
     peer: Option<NodeId>,
     authenticated: bool,
+    verify: Option<LinkVerifier>,
     buffer: Vec<u8>,
+}
+
+impl LinkState {
+    fn verified(&self) -> bool {
+        self.authenticated && self.verify.as_ref().is_some_and(LinkVerifier::is_verified)
+    }
 }
 
 struct InternetBridge {
@@ -137,10 +147,10 @@ impl Session {
         hex_bytes(inner.local.as_bytes())
     }
 
-    pub fn authenticated_link_kinds(&self) -> Vec<LinkKind> {
+    pub fn verified_link_kinds(&self) -> Vec<LinkKind> {
         let inner = lock_inner(&self.shared);
         let mut kinds = Vec::new();
-        for link in inner.links.values().filter(|link| link.authenticated) {
+        for link in inner.links.values().filter(|link| link.verified()) {
             if !kinds.contains(&link.kind) {
                 kinds.push(link.kind);
             }
@@ -192,6 +202,7 @@ impl Session {
                 peer_hello: None,
                 peer: None,
                 authenticated: false,
+                verify: None,
                 buffer: Vec::new(),
             },
         );
@@ -215,7 +226,7 @@ impl Session {
         } else {
             inner.remove_link(link_id)
         };
-        if removed && !inner.stopped {
+        if removed.is_some() && !inner.stopped {
             inner.broadcast_local_advertisement();
         }
     }
@@ -388,8 +399,9 @@ fn session_worker(shared: Arc<SharedSession>) {
                 break;
             }
         }
-        {
+        let close_ios = {
             let mut inner = lock_inner(&shared);
+            let now_ms = inner.now_ms();
             inner.poll_internet();
             inner.pump_audio();
             if !inner.links.is_empty() && last_advertisement.elapsed() >= Duration::from_secs(2) {
@@ -399,6 +411,13 @@ fn session_worker(shared: Arc<SharedSession>) {
             if last_presence.elapsed() >= Duration::from_millis(PRESENCE_INTERVAL_MS) {
                 inner.broadcast_presence();
                 last_presence = Instant::now();
+            }
+            inner.tick_link_verifications(now_ms)
+        };
+        for io in close_ios {
+            match io {
+                LinkIo::Callback(callback) => callback.close(),
+                LinkIo::Internet => {}
             }
         }
         thread::sleep(Duration::from_millis(10));
@@ -412,7 +431,7 @@ impl InnerSession {
 
     fn connected_remote_nodes(&self, now_ms: u64) -> BTreeSet<NodeId> {
         let mut connected = BTreeSet::new();
-        for link in self.links.values().filter(|link| link.authenticated) {
+        for link in self.links.values().filter(|link| link.verified()) {
             if let Some(peer) = link.peer {
                 connected.insert(peer);
             }
@@ -480,28 +499,24 @@ impl InnerSession {
         }
     }
 
-    fn remove_link(&mut self, link_id: i64) -> bool {
-        let Some(removed) = self.links.remove(&link_id) else {
-            return false;
-        };
-        if removed.authenticated {
+    fn remove_link(&mut self, link_id: i64) -> Option<LinkIo> {
+        let removed = self.links.remove(&link_id)?;
+        if removed.verified() {
             if let Some(peer) = removed.peer {
                 let still_connected = self
                     .links
                     .values()
-                    .any(|link| link.authenticated && link.peer == Some(peer));
+                    .any(|link| link.verified() && link.peer == Some(peer));
                 if !still_connected {
                     self.participants.remove(peer);
                 }
             }
         }
-        true
+        Some(removed.io)
     }
 
-    fn close_internet(&mut self) -> bool {
-        let Some(mut bridge) = self.internet.take() else {
-            return false;
-        };
+    fn close_internet(&mut self) -> Option<LinkIo> {
+        let mut bridge = self.internet.take()?;
         bridge.link.close(Instant::now());
         self.remove_link(bridge.link_id)
     }
@@ -524,6 +539,7 @@ impl InnerSession {
                 peer_hello: None,
                 peer: None,
                 authenticated: false,
+                verify: None,
                 buffer: Vec::new(),
             },
         );
@@ -616,6 +632,8 @@ impl InnerSession {
             PACKET_HELLO => self.handle_hello(link_id, &packet[1..]),
             PACKET_AUTH => self.handle_auth(link_id, &packet[1..]),
             PACKET_DATA => self.handle_data(link_id, &packet[1..]),
+            PACKET_VERIFY => self.handle_verify(link_id, &packet[1..]),
+            PACKET_VERIFY_ACK => self.handle_verify_ack(link_id, &packet[1..]),
             _ => {}
         }
     }
@@ -681,22 +699,91 @@ impl InnerSession {
             link.authenticated = true;
             link.peer = Some(peer);
         }
-        self.broadcast_local_advertisement();
-        self.broadcast_presence();
+        let Some(nonce) = random_verify_nonce() else {
+            return;
+        };
+        let (verifier, action) = LinkVerifier::new(self.now_ms(), nonce);
+        if let Some(link) = self.links.get_mut(&link_id) {
+            link.verify = Some(verifier);
+        }
+        if let VerifyAction::SendChallenge(nonce) = action {
+            self.send_verify_packet(link_id, PACKET_VERIFY, nonce);
+        }
+    }
+
+    fn send_verify_packet(&mut self, link_id: i64, packet_type: u8, nonce: [u8; VERIFY_NONCE_LEN]) {
+        let mut packet = vec![packet_type];
+        packet.extend_from_slice(&nonce);
+        self.send_packet(link_id, &packet);
+    }
+
+    fn handle_verify(&mut self, link_id: i64, payload: &[u8]) {
+        if payload.len() != VERIFY_NONCE_LEN {
+            return;
+        }
+        let Some(link) = self.links.get(&link_id) else {
+            return;
+        };
+        if !link.authenticated {
+            return;
+        }
+        let mut nonce = [0u8; VERIFY_NONCE_LEN];
+        nonce.copy_from_slice(payload);
+        let action = self.links.get_mut(&link_id).and_then(|link| {
+            link.verify.as_mut().map(|verifier| {
+                let was_verified = verifier.is_verified();
+                let action = verifier.on_verify(nonce);
+                (action, was_verified, verifier.is_verified())
+            })
+        });
+        let Some((action, was_verified, now_verified)) = action else {
+            return;
+        };
+        if let VerifyAction::SendAck(ack) = action {
+            self.send_verify_packet(link_id, PACKET_VERIFY_ACK, ack);
+        }
+        if !was_verified && now_verified {
+            self.broadcast_local_advertisement();
+            self.broadcast_presence();
+        }
+    }
+
+    fn handle_verify_ack(&mut self, link_id: i64, payload: &[u8]) {
+        if payload.len() != VERIFY_NONCE_LEN {
+            return;
+        }
+        let Some(link) = self.links.get(&link_id) else {
+            return;
+        };
+        if !link.authenticated {
+            return;
+        }
+        let mut nonce = [0u8; VERIFY_NONCE_LEN];
+        nonce.copy_from_slice(payload);
+        let became_verified = self.links.get_mut(&link_id).is_some_and(|link| {
+            link.verify.as_mut().is_some_and(|verifier| {
+                let was_verified = verifier.is_verified();
+                verifier.on_verify_ack(nonce) && !was_verified && verifier.is_verified()
+            })
+        });
+        if became_verified {
+            self.broadcast_local_advertisement();
+            self.broadcast_presence();
+        }
     }
 
     fn handle_data(&mut self, link_id: i64, sealed: &[u8]) {
-        let Some((peer, authenticated)) = self
+        let Some((peer, verified)) = self
             .links
             .get(&link_id)
-            .map(|link| (link.peer, link.authenticated))
+            .map(|link| (link.peer, link.verified()))
         else {
             return;
         };
         let Some(peer) = peer else {
             return;
         };
-        if !authenticated {
+        if !verified {
             return;
         }
         let Ok((header, plaintext)) = open_frame(&self.invite.key, sealed) else {
@@ -792,7 +879,7 @@ impl InnerSession {
     fn broadcast_local_advertisement(&mut self) {
         self.local_sequence = self.local_sequence.saturating_add(1);
         let mut links_by_peer: BTreeMap<NodeId, (Transport, u32, u16)> = BTreeMap::new();
-        for link in self.links.values().filter(|link| link.authenticated) {
+        for link in self.links.values().filter(|link| link.verified()) {
             let Some(peer) = link.peer else {
                 continue;
             };
@@ -839,7 +926,7 @@ impl InnerSession {
         let link_ids: Vec<i64> = self
             .links
             .iter()
-            .filter(|(id, link)| link.authenticated && Some(**id) != exclude_link)
+            .filter(|(id, link)| link.verified() && Some(**id) != exclude_link)
             .map(|(id, _)| *id)
             .collect();
         for link_id in link_ids {
@@ -853,7 +940,7 @@ impl InnerSession {
         let link_ids: Vec<i64> = self
             .links
             .iter()
-            .filter(|(_, link)| link.authenticated && link.peer == Some(peer))
+            .filter(|(_, link)| link.verified() && link.peer == Some(peer))
             .map(|(id, _)| *id)
             .collect();
         for link_id in link_ids {
@@ -886,9 +973,60 @@ impl InnerSession {
         }
     }
 
+    fn tick_link_verifications(&mut self, now_ms: u64) -> Vec<LinkIo> {
+        let mut challenges = Vec::new();
+        let mut failed = Vec::new();
+        let ids: Vec<i64> = self
+            .links
+            .iter()
+            .filter(|(_, link)| link.authenticated)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            let Some(nonce) = random_verify_nonce() else {
+                continue;
+            };
+            let action = self
+                .links
+                .get_mut(&id)
+                .and_then(|link| link.verify.as_mut())
+                .and_then(|verifier| verifier.tick(now_ms, nonce));
+            match action {
+                Some(VerifyAction::SendChallenge(nonce)) => challenges.push((id, nonce)),
+                Some(VerifyAction::Failed) => failed.push(id),
+                _ => {}
+            }
+        }
+        for (id, nonce) in challenges {
+            self.send_verify_packet(id, PACKET_VERIFY, nonce);
+        }
+        let had_failures = !failed.is_empty();
+        let mut closed = Vec::new();
+        for id in failed {
+            let Some(io) = self.remove_link(id) else {
+                continue;
+            };
+            if matches!(io, LinkIo::Internet) {
+                if let Some(mut bridge) = self.internet.take() {
+                    if bridge.link_id == id {
+                        bridge.link.close(Instant::now());
+                    } else {
+                        self.internet = Some(bridge);
+                    }
+                }
+            } else {
+                closed.push(io);
+            }
+        }
+        if !closed.is_empty() || had_failures {
+            self.broadcast_local_advertisement();
+        }
+        closed
+    }
+
     fn authenticated_peers(&self) -> Vec<NodeId> {
         let mut peers = BTreeSet::new();
-        for link in self.links.values().filter(|link| link.authenticated) {
+        for link in self.links.values().filter(|link| link.verified()) {
             if let Some(peer) = link.peer {
                 peers.insert(peer);
             }
@@ -1035,6 +1173,12 @@ fn transport_metrics(kind: LinkKind) -> (Transport, u32, u16) {
         LinkKind::BleL2cap => (Transport::Bluetooth, 45, 0),
         LinkKind::Internet => (Transport::Internet, 80, 0),
     }
+}
+
+fn random_verify_nonce() -> Option<[u8; VERIFY_NONCE_LEN]> {
+    let mut nonce = [0u8; VERIFY_NONCE_LEN];
+    getrandom::getrandom(&mut nonce).ok()?;
+    Some(nonce)
 }
 
 fn now_unix() -> u64 {
