@@ -45,7 +45,7 @@ private class FakeGroupProvider(var saved: SavedGroup? = SavedGroup("g1", "jv1.t
 private class FakeCore : SessionCore {
     override val localNodeId = "00000000000000000000000000000001"
     var participantsValue: List<ParticipantInfo> = emptyList()
-    var connectedKinds: Set<LinkKind> = emptySet()
+    var verifiedTransportValues: Set<ConnectionTransport> = emptySet()
     var internetStateValue = "none"
     var internetOffers = 0
     var pairingTopicValue = ""
@@ -62,7 +62,7 @@ private class FakeCore : SessionCore {
     override fun receive(linkId: Long, bytes: ByteArray) = Unit
     override fun detachLink(linkId: Long) = Unit
     override fun setMuted(muted: Boolean) { this.muted += muted }
-    override fun connectedLinkKinds() = connectedKinds
+    override fun verifiedTransports() = verifiedTransportValues
     override fun internetState() = internetStateValue
     override fun startInternetOffer(): String {
         internetOffers += 1
@@ -569,7 +569,7 @@ class SessionCoordinatorTest {
         advanceTimeBy(LOCAL_BLE_GRACE_MS)
         runCurrent()
         assertEquals(TransportFallback.TO_BLUETOOTH, f.coordinator.status.value.transportFallback)
-        f.cores.core.connectedKinds = setOf(LinkKind.BLE_L2CAP)
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.BLE_L2CAP)
         advanceTimeBy(FALLBACK_POLL_MS)
         runCurrent()
         assertEquals(null, f.coordinator.status.value.transportFallback)
@@ -580,6 +580,7 @@ class SessionCoordinatorTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.internetStateValue = "connecting"
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
         assertTrue(f.coordinator.startManualSession())
         advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()
@@ -593,6 +594,7 @@ class SessionCoordinatorTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.internetStateValue = "connected"
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
         assertTrue(f.coordinator.startManualSession())
         advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()
@@ -606,7 +608,8 @@ class SessionCoordinatorTest {
     fun statusPublishesConnectedTransportsFromCore() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
-        f.cores.core.connectedKinds = setOf(LinkKind.WIFI_DIRECT)
+        f.cores.core.verifiedTransportValues =
+            setOf(ConnectionTransport.WIFI_DIRECT, ConnectionTransport.INTERNET)
         f.cores.core.internetStateValue = "connected"
         assertTrue(f.coordinator.startManualSession())
         advanceTimeBy(FALLBACK_POLL_MS)
@@ -645,7 +648,7 @@ class SessionCoordinatorTest {
     fun localLinkConnectedBeforeTimeoutSkipsBluetoothAndInternet() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
-        f.cores.core.connectedKinds = setOf(LinkKind.WIFI_DIRECT)
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.WIFI_DIRECT)
         assertTrue(f.coordinator.startManualSession())
         advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()

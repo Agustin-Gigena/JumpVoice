@@ -80,12 +80,12 @@ private class UniffiSessionCore(
     override fun acceptInternetAnswer(answerCode: String) =
         session.acceptInternetAnswer(answerCode)
     override fun internetState(): String = session.internetState()
-    override fun connectedLinkKinds(): Set<LinkKind> =
-        session.authenticatedLinkKinds().mapNotNull { kind ->
+    override fun verifiedTransports(): Set<ConnectionTransport> =
+        session.verifiedLinkKinds().mapNotNull { kind ->
             when (kind) {
-                FfiLinkKind.WIFI_DIRECT -> LinkKind.WIFI_DIRECT
-                FfiLinkKind.BLE_L2CAP -> LinkKind.BLE_L2CAP
-                FfiLinkKind.INTERNET -> null
+                FfiLinkKind.WIFI_DIRECT -> ConnectionTransport.WIFI_DIRECT
+                FfiLinkKind.BLE_L2CAP -> ConnectionTransport.BLE_L2CAP
+                FfiLinkKind.INTERNET -> ConnectionTransport.INTERNET
             }
         }.toSet()
 

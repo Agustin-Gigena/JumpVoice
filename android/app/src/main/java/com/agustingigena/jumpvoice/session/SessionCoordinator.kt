@@ -443,20 +443,18 @@ class SessionCoordinator(
     private suspend fun runTransportFallback(core: SessionCore) {
         var elapsed = 0L
         while (true) {
-            val connected = withContext(ioDispatcher) {
-                runCatching { core.connectedLinkKinds() }.getOrDefault(emptySet())
+            val verified = withContext(ioDispatcher) {
+                runCatching { core.verifiedTransports() }.getOrDefault(emptySet())
             }
             val internetState = withContext(ioDispatcher) {
                 runCatching { core.internetState() }.getOrDefault("none")
             }
             val internetConnected = internetState == "connected"
-            val internetActive = internetState != "none"
-            val connectedSnapshot = buildSet {
-                if (LinkKind.WIFI_DIRECT in connected) add(ConnectionTransport.WIFI_DIRECT)
-                if (LinkKind.BLE_L2CAP in connected) add(ConnectionTransport.BLE_L2CAP)
-                if (internetConnected) add(ConnectionTransport.INTERNET)
+            val connectedSnapshot = verified
+            val localConnected = verified.any {
+                it == ConnectionTransport.WIFI_DIRECT || it == ConnectionTransport.BLE_L2CAP
             }
-            val localConnected = connected.any { it == LinkKind.WIFI_DIRECT || it == LinkKind.BLE_L2CAP }
+            val internetActive = internetState != "none"
             var startInternet = false
             mutex.withLock {
                 if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
