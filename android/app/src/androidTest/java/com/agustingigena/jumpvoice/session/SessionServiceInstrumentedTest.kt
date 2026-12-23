@@ -99,7 +99,8 @@ private class InstContainer(app: Application) : AppContainer(app) {
             triggerRepository = triggerRepository,
             groupProvider = groupProvider,
             settingsSource = object : SessionSettingsSource {
-                override suspend fun current() = SessionPreferences("Rider", AudioPreset.BALANCED, 20)
+                override suspend fun current(deviceAddress: String?) =
+                    SessionPreferences("Rider", AudioPreset.BALANCED, 20)
             },
             coreFactory = coreFactory,
             audioRoute = audioRoute,

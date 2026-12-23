@@ -17,6 +17,27 @@ val releaseKeystorePassword = System.getenv("JUMPVOICE_KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("JUMPVOICE_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("JUMPVOICE_KEY_PASSWORD")
 
+// Prefetch Robolectric's Android jars so tests do not fetch Maven Central at runtime.
+val robolectricAndroidAll11 = configurations.create("robolectricAndroidAll11") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+val robolectricAndroidAll15 = configurations.create("robolectricAndroidAll15") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+val prepareRobolectricAndroidAll = tasks.register<Sync>("prepareRobolectricAndroidAll") {
+    from(robolectricAndroidAll11, robolectricAndroidAll15)
+    into(layout.buildDirectory.dir("robolectric-android-all"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricAndroidAll)
+    systemProperty(
+        "robolectric.dependency.dir",
+        layout.buildDirectory.dir("robolectric-android-all").get().asFile.absolutePath,
+    )
+}
+
 android {
     namespace = "com.agustingigena.jumpvoice"
     compileSdk = 36
@@ -119,6 +140,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    robolectricAndroidAll11("org.robolectric:android-all-instrumented:11-robolectric-6757853-i7")
+    robolectricAndroidAll15("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 
