@@ -121,16 +121,16 @@ El workflow `Release` puede subir el AAB firmado a Google Play automáticamente 
    ```
 6. Opcionalmente elegí la pista y el estado del release con variables del repositorio:
    ```bash
-   gh variable set PLAY_TRACK --body internal
+   gh variable set PLAY_TRACK --body closed
    gh variable set PLAY_RELEASE_STATUS --body draft
    ```
-   - `PLAY_TRACK`: `internal` por defecto. Para pruebas cerradas usá el track que corresponda (`alpha` o el ID de track que muestre Play Console), y para producción `production`.
+   - `PLAY_TRACK`: selector para subidas por tag: `internal`, `closed`, `open` o `production`. `closed` se mapea a la pista `alpha` de la API de Play y `open` a `beta`; el valor por defecto es `closed`.
    - `PLAY_RELEASE_STATUS`: `draft` por defecto (queda para revisar y enviar desde Play Console) o `completed` para enviarlo automáticamente.
-7. Para publicar la versión actual desde `main`, ejecutá el workflow manualmente:
+7. Para publicar la versión actual desde `main`, ejecutá el workflow manualmente. En GitHub Actions podés elegir la pista en el selector **play_track**; por CLI:
    ```bash
-   gh workflow run release.yml --ref main
+   gh workflow run release.yml --ref main -f play_track=closed
    ```
-   El workflow vuelve a compilar el AAB firmado y lo sube a la pista configurada. Si preferís no reconstruir, descargá el artefacto `jumpvoice-play-aab` de un run anterior y subilo manualmente desde Play Console.
+   El workflow vuelve a compilar el AAB firmado y lo sube a la pista elegida (`internal`, `closed`, `open` o `production`). Si preferís no reconstruir, descargá el artefacto `jumpvoice-play-aab` de un run anterior y subilo manualmente desde Play Console.
 
 Las notas de versión localizadas que sube el workflow viven en
 `docs/release/play-release-notes/` y usan el formato `whatsnew-<locale>`:
@@ -146,10 +146,10 @@ El secreto `PLAY_SERVICE_ACCOUNT_JSON` nunca se imprime en los logs ni se guarda
 3. Crear **Monetize with Play → Products → One-time products** con Product ID `jumpvoice_premium` y precio base USD 5.00; activar y configurar license testers.
 4. En AdMob, verificar los IDs de producción y publicar los mensajes UMP (European regulations y US state regulations si corresponde).
 5. Crear la service account de Google Cloud, habilitar Google Play Android Developer API e invitarla en Play Console con permisos de release (Admin o Release manager).
-6. Configurar el secreto `PLAY_SERVICE_ACCOUNT_JSON` y las variables `PLAY_TRACK=internal`, `PLAY_RELEASE_STATUS=completed`; ejecutar `gh workflow run release.yml --ref main`.
-7. Probar la build de la pista interna (anuncio, compra de prueba, restauración y APK sideload sin Play Billing).
-8. Para cuentas personales creadas después del 13/11/2023: crear closed testing con al menos **12 testers opt-in continuos durante 14 días**, luego **Apply for production** en el Dashboard. La revisión puede tardar hasta ~7 días.
-9. Recién con acceso a producción aprobado, crear el release en Production y usar `PLAY_TRACK=production` para futuras subidas por API.
+6. Configurar el secreto `PLAY_SERVICE_ACCOUNT_JSON` y las variables `PLAY_TRACK=closed`, `PLAY_RELEASE_STATUS=completed`; ejecutar `gh workflow run release.yml --ref main -f play_track=closed`.
+7. Probar la build de la pista cerrada (anuncio, compra de prueba, restauración y APK sideload sin Play Billing); para una prueba rápida previa podés usar `internal` con `-f play_track=internal`.
+8. Para cuentas personales creadas después del 13/11/2023: crear closed testing con al menos **12 testers opt-in continuos durante 14 días**, luego **Apply for production** en el Dashboard. La revisión puede tardar hasta ~7 días. Para una prueba rápida previa podés ejecutar el workflow con `-f play_track=internal`; la pista cerrada se usa con `-f play_track=closed`.
+9. Recién con acceso a producción aprobado, crear el release en Production y usar `PLAY_TRACK=production` (o `-f play_track=production`) para futuras subidas por API.
 
 ## 7. Gates bloqueantes de Play Store
 

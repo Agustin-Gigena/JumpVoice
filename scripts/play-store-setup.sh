@@ -357,19 +357,19 @@ else
   warn "El archivo no existe o no es una clave JSON de service account."
   SKIPPED+=("Crear el JSON de service account y ejecutar gh secret set PLAY_SERVICE_ACCOUNT_JSON < archivo.json")
 fi
-set_var PLAY_TRACK internal
+set_var PLAY_TRACK closed
 set_var PLAY_RELEASE_STATUS completed
-note "PLAY_TRACK=internal y PLAY_RELEASE_STATUS=completed suben el AAB a testing interno; no lo hacen público."
+note "PLAY_TRACK=closed y PLAY_RELEASE_STATUS=completed suben el AAB a testing cerrado (alpha); no lo hacen público."
 pause "Cuando el secreto y las variables estén configurados, presioná Enter."
 
-stage "Primera subida, testing interno y producción"
-say "Con el workflow Release, GitHub Actions compila el AAB firmado y lo sube a la pista interna."
-step "Si todavía no commiteaste/pusheaste los cambios de main, hacelo ahora (versión 1.2.0, versionCode 4)."
-step "Ejecutá: gh workflow run release.yml --ref main"
+stage "Primera subida, testing interno, cerrado y producción"
+say "Con el workflow Release, GitHub Actions compila el AAB firmado y lo sube a la pista cerrada (closed)."
+step "Si todavía no commiteaste/pusheaste los cambios de main, hacelo ahora (versión actual en android/app/build.gradle.kts)."
+step "Ejecutá: gh workflow run release.yml --ref main -f play_track=closed"
 step "Seguilo con: gh run list --workflow release.yml --limit 3 y luego gh run watch <RUN_ID> --exit-status"
 step "En Play Console → Testing → Internal testing, creá la lista de testers con tu Gmail y las cuentas de license testing; copiá el opt-in URL e instalá desde Play."
 step "Verificá en la build de Play: onboarding, permisos, banner solo en Home inactivo, compra premium de prueba, banner oculto y restauración al reinstalar; el APK sideload debe mostrar 'Premium purchases require the Google Play version'."
-step "Para closed testing: Testing → Closed testing → creá la pista/release con el mismo AAB, agregá al menos 12 cuentas Google distintas y hacé que se opt-in y permanezcan 14 días continuos."
+step "Para closed testing: Testing → Closed testing → creá la pista/release con el mismo AAB, agregá al menos 12 cuentas Google distintas y hacé que se opt-in y permanezcan 14 días continuos. El workflow usa la pista cerrada con -f play_track=closed."
 step "Cumplidos los 14 días, Dashboard → Apply for production y respondé el formulario; la revisión puede tardar hasta ~7 días."
 note "Después de aprobar producción: Main → Production → Create release; para futuras subidas por API usá gh variable set PLAY_TRACK --body production."
 warn "El requisito de 12 testers/14 días aplica a cuentas personales creadas después del 13/11/2023; no se puede saltear."
