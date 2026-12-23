@@ -2,3 +2,4 @@
 • Connections are verified end to end before the app reports them as connected.
 • Wi-Fi Direct, Bluetooth and Internet P2P now fall back automatically without manual offers.
 • Added a guided microphone and sound test, plus per-device audio profiles.
+• The app version is now shown in Settings.
