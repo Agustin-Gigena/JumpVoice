@@ -29,6 +29,7 @@
     <string name="settings">Ajustes</string>
     <string name="back">Volver</string>
     <string name="settings_title">Ajustes</string>
+    <string name="settings_version">v%1$s</string>
     <string name="buffer_label">Búfer del dispositivo (ms)</string>
     <string name="buffer_value">%1$d ms</string>
     <string name="display_name_section">Nombre visible</string>

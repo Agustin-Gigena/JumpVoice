@@ -69,6 +69,14 @@ internal fun SettingsScreen(
             JumpVoiceTopBar(
                 title = stringResource(R.string.settings_title),
                 onBack = onBack,
+                actions = {
+                    Text(
+                        text = stringResource(R.string.settings_version, state.currentVersion),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 16.dp),
+                    )
+                },
             )
         },
     ) { innerPadding ->
