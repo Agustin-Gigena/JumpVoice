@@ -249,6 +249,7 @@
     <string name="fallback_to_internet">No local connection. Opening Internet P2P.</string>
     <string name="connection_status_connected">Connected · %1$s</string>
     <string name="connection_status_connecting">Connecting…</string>
+    <string name="connection_status_waiting">Waiting for teammates…</string>
     <string name="error_consent_title">Share anonymous error information?</string>
     <string name="error_consent_body">JumpVoice can share anonymous technical information about errors (app version, device model, Android version, permissions and redacted diagnostics) to help fix problems. It never includes your name, audio, invite codes, group IDs or Bluetooth addresses. You can change this later in Settings.</string>
     <string name="error_consent_share">Share</string>

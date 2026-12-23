@@ -156,15 +156,14 @@ fun SessionControls(
 
 @Composable
 private fun connectionStatusText(transports: Set<ConnectionTransport>): String {
+    if (transports.isEmpty()) {
+        return stringResource(R.string.connection_status_waiting)
+    }
     val labels = mapOf(
         ConnectionTransport.WIFI_DIRECT to stringResource(R.string.transport_wifi_direct),
         ConnectionTransport.BLE_L2CAP to stringResource(R.string.transport_bluetooth),
         ConnectionTransport.INTERNET to stringResource(R.string.transport_internet),
     )
     val names = ConnectionTransport.entries.filter { it in transports }.map { labels.getValue(it) }
-    return if (names.isEmpty()) {
-        stringResource(R.string.connection_status_connecting)
-    } else {
-        stringResource(R.string.connection_status_connected, names.joinToString(" + "))
-    }
+    return stringResource(R.string.connection_status_connected, names.joinToString(" + "))
 }

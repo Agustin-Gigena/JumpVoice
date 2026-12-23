@@ -95,7 +95,10 @@ mod tests {
         assert!(matches!(action, VerifyAction::SendChallenge(n) if n == nonce(1)));
         assert!(!verifier.is_verified());
 
-        assert_eq!(verifier.on_verify(nonce(2)), VerifyAction::SendAck(nonce(2)));
+        assert_eq!(
+            verifier.on_verify(nonce(2)),
+            VerifyAction::SendAck(nonce(2))
+        );
         assert!(!verifier.is_verified());
 
         assert!(verifier.on_verify_ack(nonce(1)));
@@ -105,7 +108,10 @@ mod tests {
     #[test]
     fn wrong_ack_is_ignored() {
         let (mut verifier, _) = LinkVerifier::new(0, nonce(1));
-        assert_eq!(verifier.on_verify(nonce(2)), VerifyAction::SendAck(nonce(2)));
+        assert_eq!(
+            verifier.on_verify(nonce(2)),
+            VerifyAction::SendAck(nonce(2))
+        );
 
         assert!(!verifier.on_verify_ack(nonce(9)));
         assert!(!verifier.is_verified());

@@ -48,6 +48,12 @@ Usá los controles de sesión de la pantalla principal para iniciar, armar o det
 - El estado muestra el transporte activo y la conexión. JumpVoice admite 2–4 nodos en la v1 y reenvía el audio por varios saltos cuando no hay un enlace directo.
 - **Orden de conexión automático**: Wi-Fi Direct → Bluetooth → Internet P2P; si no aparece un enlace local, JumpVoice abre Internet P2P automáticamente.
 
+Si sos el único participante, la sesión sigue activa y muestra
+“Esperando compañeros…”. JumpVoice sigue probando Wi-Fi Direct, Bluetooth e
+Internet P2P en silencio y reintenta los transportes de mayor prioridad cada
+30 segundos. Un enlace solo se muestra como conectado después de que ambos
+dispositivos lo verifican con paquetes bidireccionales y ping/ack periódicos.
+
 Wi-Fi Direct puede mostrar en el otro teléfono el diálogo de sistema de Android **“Invitación para conectarse”**. Android no permite que una app de terceros acepte ese diálogo automáticamente, así que hay que tocar **Aceptar** en el teléfono que lo recibe para usar Wi-Fi Direct. Si nadie lo acepta, JumpVoice continúa con Bluetooth e Internet P2P.
 
 Los enlaces Bluetooth usan BLE L2CAP CoC y requieren Bluetooth encendido y permisos de Dispositivos cercanos otorgados en ambos teléfonos (ubicación en Android 10–11). Si se deniega el permiso de Bluetooth, JumpVoice informa que los enlaces BLE están desactivados y omite ese paso. Se usa Bluetooth SCO cuando el dispositivo de comunicación seleccionado es un intercomunicador Bluetooth. JumpVoice no pasa al altavoz del teléfono durante una sesión: si el intercomunicador se desconecta o se pierde SCO, la sesión se detiene y el micrófono se silencia.
