@@ -1,9 +1,11 @@
 package com.agustingigena.jumpvoice.session
 
+import android.Manifest
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import com.agustingigena.jumpvoice.JumpVoiceApplication
@@ -20,6 +22,12 @@ class BluetoothTriggerReceiver : BroadcastReceiver() {
             Log.i(TAG, "ignored: Bluetooth trigger permission missing")
             return
         }
+        if (Build.VERSION.SDK_INT >= 31 &&
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.i(TAG, "ignored: BLUETOOTH_CONNECT permission missing")
+            return
+        }
         val device = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
         } else {
@@ -27,7 +35,11 @@ class BluetoothTriggerReceiver : BroadcastReceiver() {
             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
         } ?: return
         val address = try { device.address } catch (_: SecurityException) { return } ?: return
-        val name = runCatching { device.name }.getOrNull()
+        val name = try {
+            device.name
+        } catch (_: SecurityException) {
+            null
+        }
         Log.i(TAG, "device address=$address name=$name")
         val pending = goAsync()
         container.scope.launch {

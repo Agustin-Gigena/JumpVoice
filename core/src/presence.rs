@@ -88,7 +88,9 @@ impl ParticipantRegistry {
     pub fn recent_nodes(&self, now_ms: u64) -> impl Iterator<Item = NodeId> + '_ {
         self.entries
             .iter()
-            .filter(move |(_, entry)| now_ms.saturating_sub(entry.last_presence_ms) <= PRESENCE_TTL_MS)
+            .filter(move |(_, entry)| {
+                now_ms.saturating_sub(entry.last_presence_ms) <= PRESENCE_TTL_MS
+            })
             .map(|(node, _)| *node)
     }
 

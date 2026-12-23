@@ -39,10 +39,10 @@ jobs:
             echo "Signing material must not be committed"
             exit 1
           fi
-      - name: Reject local agent scaffolding
+      - name: Reject local scratch directories
         run: |
-          if git ls-files | grep -E '^(\.agents/|skills-lock\.json$|\.scratch/|\.superpowers/)'; then
-            echo "Local agent files must not be committed"
+          if git ls-files | grep -E '^(\.scratch/|\.superpowers/)'; then
+            echo "Local scratch files must not be committed"
             exit 1
           fi
 

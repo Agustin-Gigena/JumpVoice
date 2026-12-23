@@ -33,11 +33,17 @@ fn roster_only_returns_connected_recent_nodes() {
     let speakers = BTreeSet::new();
     let snapshot = registry.snapshot(local, "Yo", &connected, &speakers, false, 1_000);
     assert_eq!(
-        snapshot.iter().map(|p| p.display_name.as_str()).collect::<Vec<_>>(),
+        snapshot
+            .iter()
+            .map(|p| p.display_name.as_str())
+            .collect::<Vec<_>>(),
         vec!["Yo", "Ana"]
     );
     registry.prune(1_000 + PRESENCE_TTL_MS + 1);
-    assert_eq!(registry.recent_nodes(1_000 + PRESENCE_TTL_MS + 1).count(), 0);
+    assert_eq!(
+        registry.recent_nodes(1_000 + PRESENCE_TTL_MS + 1).count(),
+        0
+    );
 }
 
 #[test]
