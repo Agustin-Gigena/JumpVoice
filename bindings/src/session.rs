@@ -309,6 +309,15 @@ impl Session {
             .unwrap_or_else(|| "none".to_string())
     }
 
+    pub fn close_internet_link(&self) -> bool {
+        let mut inner = lock_inner(&self.shared);
+        let closed = inner.close_internet().is_some();
+        if closed && !inner.stopped {
+            inner.broadcast_local_advertisement();
+        }
+        closed
+    }
+
     pub fn stop(&self) {
         {
             let mut stop = match self.shared.stop.lock() {

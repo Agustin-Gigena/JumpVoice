@@ -80,6 +80,7 @@ private class UniffiSessionCore(
     override fun acceptInternetAnswer(answerCode: String) =
         session.acceptInternetAnswer(answerCode)
     override fun internetState(): String = session.internetState()
+    override fun closeInternetLink(): Boolean = session.closeInternetLink()
     override fun verifiedTransports(): Set<ConnectionTransport> =
         session.verifiedLinkKinds().mapNotNull { kind ->
             when (kind) {

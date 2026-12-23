@@ -25,6 +25,7 @@ interface SessionCore {
     fun acceptInternetOffer(offerCode: String): String = error("Internet links are not supported")
     fun acceptInternetAnswer(answerCode: String) = Unit
     fun internetState(): String = "none"
+    fun closeInternetLink(): Boolean = false
     fun verifiedTransports(): Set<ConnectionTransport> = emptySet()
     fun stop()
 }

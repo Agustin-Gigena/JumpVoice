@@ -463,13 +463,14 @@ class SessionCoordinator(
         publish()
     }
 
-    private fun stopLocalTransportForLocked(transport: ConnectionTransport) {
+    private fun stopLocalTransportForLocked(core: SessionCore, transport: ConnectionTransport) {
         when (transport) {
             ConnectionTransport.WIFI_DIRECT -> stopLocalTransportLocked(LinkKind.WIFI_DIRECT)
             ConnectionTransport.BLE_L2CAP -> stopLocalTransportLocked(LinkKind.BLE_L2CAP)
             ConnectionTransport.INTERNET -> {
                 internetPairing?.close()
                 internetPairing = null
+                core.closeInternetLink()
             }
         }
     }
@@ -478,15 +479,20 @@ class SessionCoordinator(
         val state = withContext(ioDispatcher) {
             runCatching { core.internetState() }.getOrDefault("none")
         }
-        if (state in setOf("connecting", "reconnecting", "connected") && internetPairing != null) return
+        if (state in setOf("connecting", "reconnecting", "connected")) {
+            if (internetPairing != null) return
+            diag("internet active without pairing state=$state")
+            return
+        }
         val code = withContext(ioDispatcher) {
-            runCatching {
-                if (state in setOf("connecting", "reconnecting", "connected")) return@runCatching null
-                core.startInternetOffer()
-            }.onFailure {
-                diag("internet offer error=${it.javaClass.name}")
-            }.getOrNull()
-        } ?: return
+            runCatching { core.startInternetOffer() }
+                .onFailure { diag("internet offer error=${it.javaClass.name}") }
+                .getOrNull()
+        }
+        if (code.isNullOrBlank()) {
+            if (code != null) diag("internet offer returned blank")
+            return
+        }
         mutex.withLock {
             if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
             internetPairing?.close()
@@ -513,15 +519,15 @@ class SessionCoordinator(
                 val verifiedCarrier = TransportPolicy.highest(verified)
                 if (verifiedCarrier != null) {
                     if (!carrierVerified || baseTransport != verifiedCarrier) {
-                        promoteLocked(verifiedCarrier)
+                        promoteLocked(core, verifiedCarrier)
                     }
                     stepProbeLocked(core)
                 } else if (carrierVerified) {
                     val lost = baseTransport
                     carrierVerified = false
-                    probeTransport?.let { stopLocalTransportForLocked(it) }
+                    probeTransport?.let { stopLocalTransportForLocked(core, it) }
                     probeTransport = null
-                    lost?.let { stopLocalTransportForLocked(it) }
+                    lost?.let { stopLocalTransportForLocked(core, it) }
                     lastProbeRoundStartMs = transportElapsedMs
                     if (lost == ConnectionTransport.INTERNET) {
                         baseTransport = ConnectionTransport.INTERNET
@@ -542,6 +548,15 @@ class SessionCoordinator(
                             lastInternetAttemptMs = transportElapsedMs
                         } else if (next != null) {
                             startLocalTransportLocked(core, next.toLinkKind())
+                        }
+                        val fallback = when (next) {
+                            ConnectionTransport.BLE_L2CAP -> TransportFallback.TO_BLUETOOTH
+                            ConnectionTransport.INTERNET -> TransportFallback.TO_INTERNET
+                            else -> null
+                        }
+                        if (fallback != null) {
+                            _status.value = _status.value.copy(transportFallback = fallback)
+                            audioCue.playTransportFallback(fallback)
                         }
                     }
                 } else {
@@ -567,12 +582,12 @@ class SessionCoordinator(
         ConnectionTransport.INTERNET -> error("Internet is not a local adapter")
     }
 
-    private fun promoteLocked(carrier: ConnectionTransport) {
+    private fun promoteLocked(core: SessionCore, carrier: ConnectionTransport) {
         val previous = baseTransport
         if (previous != null && previous != carrier) {
-            stopLocalTransportForLocked(previous)
+            stopLocalTransportForLocked(core, previous)
         }
-        probeTransport?.let { if (it != carrier) stopLocalTransportForLocked(it) }
+        probeTransport?.let { if (it != carrier) stopLocalTransportForLocked(core, it) }
         probeTransport = null
         baseTransport = carrier
         baseDeadlineMs = null
@@ -589,7 +604,7 @@ class SessionCoordinator(
         val unavailable = adapters[kind] == null &&
             transportStates[kind] in setOf(TransportState.PERMISSION_DENIED, TransportState.UNAVAILABLE)
         if (transportElapsedMs < deadline && !unavailable) return
-        stopLocalTransportForLocked(current)
+        stopLocalTransportForLocked(core, current)
         val next = TransportPolicy.lowerThan(current) ?: return
         baseTransport = next
         baseDeadlineMs = TransportPolicy.initialDeadlineMs(next)
@@ -605,7 +620,7 @@ class SessionCoordinator(
         baseTransport == ConnectionTransport.INTERNET &&
             TransportPolicy.retryDue(transportElapsedMs, lastInternetAttemptMs)
 
-    private fun stepProbeLocked(core: SessionCore) {
+    private suspend fun stepProbeLocked(core: SessionCore) {
         val base = baseTransport ?: return
         if (probeTransport == null) {
             if (!TransportPolicy.retryDue(transportElapsedMs, lastProbeRoundStartMs)) return
@@ -623,7 +638,17 @@ class SessionCoordinator(
         val unavailable = adapters[kind] == null &&
             transportStates[kind] in setOf(TransportState.PERMISSION_DENIED, TransportState.UNAVAILABLE)
         if (!unavailable && transportElapsedMs - probeStartedMs < TransportPolicy.probeWindowMs(kind)) return
-        stopLocalTransportForLocked(probe)
+        if (!unavailable) {
+            val freshVerified = withContext(ioDispatcher) {
+                runCatching { core.verifiedTransports() }.getOrDefault(emptySet())
+            }
+            if (probe in freshVerified) {
+                connectedTransports = freshVerified
+                promoteLocked(core, TransportPolicy.highest(freshVerified) ?: probe)
+                return
+            }
+        }
+        stopLocalTransportForLocked(core, probe)
         probeTransport = null
         val nextCandidates = TransportPolicy.higherThan(base)
         val probeIndex = nextCandidates.indexOf(probe)
