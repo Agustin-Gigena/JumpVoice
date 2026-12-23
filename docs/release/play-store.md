@@ -132,6 +132,19 @@ El workflow `Release` puede subir el AAB firmado a Google Play automáticamente 
    ```
    El workflow vuelve a compilar el AAB firmado y lo sube a la pista elegida (`internal`, `closed`, `open` o `production`). Si preferís no reconstruir, descargá el artefacto `jumpvoice-play-aab` de un run anterior y subilo manualmente desde Play Console.
 
+### Promover una versión ya subida
+
+Si la versión ya existe en una pista (por ejemplo, `v1.2.5` está en `internal`) y querés pasarla a `closed` (`alpha`) sin reconstruir ni aumentar el `versionCode`, ejecutá:
+
+```bash
+gh workflow run promote-play.yml --ref main \
+  -f source_track=internal \
+  -f target_track=closed \
+  -f status=completed
+```
+
+El workflow lee la versión más nueva de la pista origen, consulta la versión actual de la pista destino y solo la actualiza si la origen es más nueva. Un `versionCode` ya usado en la app no se vuelve a subir: se referencia desde la biblioteca de Play. El workflow `Release` también ejecuta esta promoción automáticamente hacia `alpha` después de subir una versión.
+
 Las notas de versión localizadas que sube el workflow viven en
 `docs/release/play-release-notes/` y usan el formato `whatsnew-<locale>`:
 `whatsnew-en-US`, `whatsnew-es-419`, `whatsnew-es-ES` y `whatsnew-es-US`.

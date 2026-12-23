@@ -120,6 +120,9 @@ jobs:
           ./gradlew :app:bundlePlayRelease :app:assembleGithubRelease :app:mergePlayReleaseNativeDebugMetadata
       - name: Verify artifacts and generate checksum
         run: |
+          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' android/app/build.gradle.kts | head -n 1)"
+          test -n "$VERSION_CODE"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           APK="android/app/build/outputs/apk/github/release/app-github-release.apk"
           AAB="android/app/build/outputs/bundle/playRelease/app-play-release.aab"
           MAPPING="android/app/build/outputs/mapping/playRelease/mapping.txt"
@@ -163,6 +166,17 @@ jobs:
           whatsNewDirectory: docs/release/play-release-notes
           mappingFile: android/app/build/outputs/mapping/playRelease/mapping.txt
           debugSymbols: android/app/build/outputs/native-debug-symbols/playRelease/native-debug-symbols.zip
+      - name: Promote newer release to closed testing
+        if: needs.config.outputs.play_ready == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 -m pip install --quiet google-auth requests
+          python3 scripts/play-promote.py \
+            --source-track "${{ needs.config.outputs.play_track }}" \
+            --target-track alpha \
+            --version-code "${VERSION_CODE}" \
+            --status "${{ vars.PLAY_RELEASE_STATUS || 'draft' }}"
       - name: Remove decoded keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/jumpvoice-upload.jks"

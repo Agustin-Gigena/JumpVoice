@@ -1,0 +1,74 @@
+name: Promote Google Play release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_track:
+        description: "Source track (closed = closed testing / alpha)"
+        required: true
+        default: internal
+        type: choice
+        options:
+          - internal
+          - closed
+          - open
+          - production
+      target_track:
+        description: "Target track (closed = closed testing / alpha)"
+        required: true
+        default: closed
+        type: choice
+        options:
+          - internal
+          - closed
+          - open
+          - production
+      status:
+        description: "Status for the target release"
+        required: true
+        default: completed
+        type: choice
+        options:
+          - completed
+          - draft
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve Play track names
+        id: tracks
+        env:
+          SOURCE_TRACK: ${{ inputs.source_track }}
+          TARGET_TRACK: ${{ inputs.target_track }}
+        run: |
+          case "$SOURCE_TRACK" in
+            internal) source=internal ;;
+            closed) source=alpha ;;
+            open) source=beta ;;
+            production) source=production ;;
+            *) echo "::error::Unsupported source track '$SOURCE_TRACK'"; exit 1 ;;
+          esac
+          case "$TARGET_TRACK" in
+            internal) target=internal ;;
+            closed) target=alpha ;;
+            open) target=beta ;;
+            production) target=production ;;
+            *) echo "::error::Unsupported target track '$TARGET_TRACK'"; exit 1 ;;
+          esac
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "Promoting $SOURCE_TRACK ($source) -> $TARGET_TRACK ($target)"
+      - name: Promote newer release
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 -m pip install --quiet google-auth requests
+          python3 scripts/play-promote.py \
+            --source-track "${{ steps.tracks.outputs.source }}" \
+            --target-track "${{ steps.tracks.outputs.target }}" \
+            --status "${{ inputs.status }}"
