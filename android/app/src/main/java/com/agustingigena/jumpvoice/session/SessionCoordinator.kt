@@ -43,15 +43,20 @@ class SessionCoordinator(
     private var activeGroupId: String? = null
     private var announcementJob: Job? = null
     private var participantPollJob: Job? = null
-    private var transportFallbackJob: Job? = null
+    private var transportSupervisorJob: Job? = null
     private var localAnnouncementPending = false
     private val queuedAnnouncements = ArrayDeque<() -> Unit>()
     private val announcedParticipants = mutableSetOf<String>()
     private val participantGraceJobs = mutableMapOf<String, Job>()
-    private val adapters = mutableListOf<TransportAdapter>()
+    private val adapters = mutableMapOf<LinkKind, TransportAdapter>()
     private val transportStates = mutableMapOf<LinkKind, TransportState>()
-    private var bleFallbackStarted = false
-    private var internetFallbackTriggered = false
+    private var baseTransport: ConnectionTransport? = null
+    private var probeTransport: ConnectionTransport? = null
+    private var probeStartedMs = 0L
+    private var transportElapsedMs = 0L
+    private var lastProbeRoundStartMs: Long? = 0L
+    private var carrierVerified = false
+    private var lastInternetAttemptMs: Long? = null
     private var connectedTransports: Set<ConnectionTransport> = emptySet()
     private var internetPairing: InternetPairing? = null
 
@@ -289,7 +294,6 @@ class SessionCoordinator(
         runCatching { core.updateAudioSettings(preferences.audioSettings) }
         activeCore = core
         activeGroupId = group.groupId
-        transportStates.clear()
         startTransportsLocked(core)
         diag(
             "session active transports=" +
@@ -398,16 +402,23 @@ class SessionCoordinator(
     private fun startTransportsLocked(core: SessionCore) {
         transportStates.clear()
         connectedTransports = emptySet()
-        bleFallbackStarted = false
-        internetFallbackTriggered = false
         internetPairing?.close()
         internetPairing = null
+        adapters.clear()
+        baseTransport = ConnectionTransport.WIFI_DIRECT
+        probeTransport = null
+        probeStartedMs = 0L
+        transportElapsedMs = 0L
+        lastProbeRoundStartMs = 0L
+        carrierVerified = false
+        lastInternetAttemptMs = null
         startLocalTransportLocked(core, LinkKind.WIFI_DIRECT)
-        transportFallbackJob?.cancel()
-        transportFallbackJob = scope.launch { runTransportFallback(core) }
+        transportSupervisorJob?.cancel()
+        transportSupervisorJob = scope.launch { runTransportSupervisor(core) }
     }
 
     private fun startLocalTransportLocked(core: SessionCore, kind: LinkKind): Boolean {
+        if (adapters[kind] != null) return true
         val capability = if (kind == LinkKind.WIFI_DIRECT) Capability.WIFI_DIRECT else Capability.BLE_L2CAP
         if (!runtimePermissions.isGranted(capability)) {
             transportStates[kind] = TransportState.PERMISSION_DENIED
@@ -419,15 +430,13 @@ class SessionCoordinator(
             return false
         }
         transportStates[kind] = TransportState.STARTING
-        adapters += adapter
+        adapters[kind] = adapter
         return try {
             adapter.start(core) { state ->
                 scope.launch {
                     mutex.withLock {
+                        if (adapters[kind] !== adapter) return@withLock
                         transportStates[kind] = state
-                        if (state == TransportState.UNAVAILABLE || state == TransportState.PERMISSION_DENIED) {
-                            maybeStartBleFallbackLocked(core)
-                        }
                         publish()
                     }
                 }
@@ -436,89 +445,43 @@ class SessionCoordinator(
         } catch (error: Exception) {
             diag("transport ${kind.name} start error=${error.javaClass.name}")
             transportStates[kind] = TransportState.UNAVAILABLE
+            adapters.remove(kind)?.let { runCatching { it.stop() } }
             false
         }
     }
 
-    private suspend fun runTransportFallback(core: SessionCore) {
-        var elapsed = 0L
-        while (true) {
-            val verified = withContext(ioDispatcher) {
-                runCatching { core.verifiedTransports() }.getOrDefault(emptySet())
-            }
-            val internetState = withContext(ioDispatcher) {
-                runCatching { core.internetState() }.getOrDefault("none")
-            }
-            val internetConnected = internetState == "connected"
-            val connectedSnapshot = verified
-            val localConnected = verified.any {
-                it == ConnectionTransport.WIFI_DIRECT || it == ConnectionTransport.BLE_L2CAP
-            }
-            val internetActive = internetState != "none"
-            var startInternet = false
-            mutex.withLock {
-                if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
-                if (connectedTransports != connectedSnapshot) {
-                    connectedTransports = connectedSnapshot
-                    publish()
-                }
-                if (localConnected && _status.value.transportFallback != null) {
-                    _status.value = _status.value.copy(transportFallback = null)
-                    publish()
-                }
-                if (internetConnected && internetPairing != null) {
-                    internetPairing?.close()
-                    internetPairing = null
-                }
-                if (!localConnected) {
-                    val wifiState = transportStates[LinkKind.WIFI_DIRECT]
-                    maybeStartBleFallbackLocked(
-                        core,
-                        force = wifiState == TransportState.PERMISSION_DENIED ||
-                            wifiState == TransportState.UNAVAILABLE ||
-                            elapsed >= LOCAL_BLE_GRACE_MS,
-                    )
-                    if (
-                        elapsed >= LOCAL_INTERNET_FALLBACK_MS &&
-                        !internetFallbackTriggered &&
-                        !internetActive
-                    ) {
-                        internetFallbackTriggered = true
-                        startInternet = true
-                    }
-                }
-            }
-            if (startInternet) {
-                startInternetFallback(core)
-            }
-            delay(FALLBACK_POLL_MS)
-            elapsed += FALLBACK_POLL_MS
+    private fun stopLocalTransportLocked(kind: LinkKind) {
+        adapters.remove(kind)?.let { adapter ->
+            runCatching { adapter.stop() }
         }
-    }
-
-    private fun maybeStartBleFallbackLocked(core: SessionCore, force: Boolean = true) {
-        if (bleFallbackStarted || activeCore !== core) return
-        if (!force) return
-        bleFallbackStarted = true
-        val started = startLocalTransportLocked(core, LinkKind.BLE_L2CAP)
-        if (started) {
-            _status.value = _status.value.copy(transportFallback = TransportFallback.TO_BLUETOOTH)
-            announceLocked { audioCue.playTransportFallback(TransportFallback.TO_BLUETOOTH) }
-        }
+        transportStates[kind] = TransportState.STOPPED
         publish()
     }
 
-    private suspend fun startInternetFallback(core: SessionCore) {
+    private fun stopLocalTransportForLocked(transport: ConnectionTransport) {
+        when (transport) {
+            ConnectionTransport.WIFI_DIRECT -> stopLocalTransportLocked(LinkKind.WIFI_DIRECT)
+            ConnectionTransport.BLE_L2CAP -> stopLocalTransportLocked(LinkKind.BLE_L2CAP)
+            ConnectionTransport.INTERNET -> {
+                internetPairing?.close()
+                internetPairing = null
+            }
+        }
+    }
+
+    private suspend fun ensureInternetLocked(core: SessionCore) {
+        val state = withContext(ioDispatcher) {
+            runCatching { core.internetState() }.getOrDefault("none")
+        }
+        if (state in setOf("connecting", "reconnecting", "connected") && internetPairing != null) return
         val code = withContext(ioDispatcher) {
             runCatching {
-                if (core.internetState() != "none") return@runCatching null
+                if (state in setOf("connecting", "reconnecting", "connected")) return@runCatching null
                 core.startInternetOffer()
             }.getOrNull()
         } ?: return
         mutex.withLock {
             if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
-            _status.value = _status.value.copy(transportFallback = TransportFallback.TO_INTERNET)
-            announceLocked { audioCue.playTransportFallback(TransportFallback.TO_INTERNET) }
             internetPairing?.close()
             internetPairing = InternetPairing(
                 core = core,
@@ -528,20 +491,162 @@ class SessionCoordinator(
         }
     }
 
+    private suspend fun runTransportSupervisor(core: SessionCore) {
+        while (true) {
+            val verified = withContext(ioDispatcher) {
+                runCatching { core.verifiedTransports() }.getOrDefault(emptySet())
+            }
+            var needInternet = false
+            mutex.withLock {
+                if (activeCore !== core || machine.state.phase != SessionPhase.ACTIVE) return@withLock
+                if (connectedTransports != verified) {
+                    connectedTransports = verified
+                    publish()
+                }
+                val verifiedCarrier = TransportPolicy.highest(verified)
+                if (verifiedCarrier != null) {
+                    if (!carrierVerified || baseTransport != verifiedCarrier || probeTransport != null) {
+                        promoteLocked(verifiedCarrier)
+                    }
+                    stepProbeLocked(core)
+                } else if (carrierVerified) {
+                    val lost = baseTransport
+                    carrierVerified = false
+                    probeTransport?.let { stopLocalTransportForLocked(it) }
+                    probeTransport = null
+                    lost?.let { stopLocalTransportForLocked(it) }
+                    val next = TransportPolicy.lowerThan(lost)
+                    baseTransport = next
+                    lastProbeRoundStartMs = transportElapsedMs
+                    if (next != null) {
+                        if (next == ConnectionTransport.INTERNET) {
+                            lastInternetAttemptMs = null
+                            needInternet = true
+                            lastInternetAttemptMs = transportElapsedMs
+                        } else {
+                            startLocalTransportLocked(core, next.toLinkKind())
+                        }
+                    }
+                } else {
+                    stepInitialFallbackLocked(core)
+                    stepProbeLocked(core)
+                    if (shouldAttemptInternet()) {
+                        needInternet = true
+                        lastInternetAttemptMs = transportElapsedMs
+                    }
+                }
+            }
+            if (needInternet) {
+                ensureInternetLocked(core)
+            }
+            delay(FALLBACK_POLL_MS)
+            transportElapsedMs += FALLBACK_POLL_MS
+        }
+    }
+
+    private fun ConnectionTransport.toLinkKind(): LinkKind = when (this) {
+        ConnectionTransport.WIFI_DIRECT -> LinkKind.WIFI_DIRECT
+        ConnectionTransport.BLE_L2CAP -> LinkKind.BLE_L2CAP
+        ConnectionTransport.INTERNET -> error("Internet is not a local adapter")
+    }
+
+    private fun promoteLocked(carrier: ConnectionTransport) {
+        val previous = baseTransport
+        if (previous != null && previous != carrier) {
+            stopLocalTransportForLocked(previous)
+        }
+        probeTransport?.let { if (it != carrier) stopLocalTransportForLocked(it) }
+        probeTransport = null
+        baseTransport = carrier
+        carrierVerified = true
+        _status.value = _status.value.copy(transportFallback = null)
+        publish()
+    }
+
+    private fun stepInitialFallbackLocked(core: SessionCore) {
+        val current = baseTransport ?: return
+        if (current == ConnectionTransport.INTERNET) return
+        val kind = current.toLinkKind()
+        val deadline = TransportPolicy.initialDeadlineMs(current) ?: return
+        val unavailable = adapters[kind] == null &&
+            transportStates[kind] in setOf(TransportState.PERMISSION_DENIED, TransportState.UNAVAILABLE)
+        if (transportElapsedMs < deadline && !unavailable) return
+        stopLocalTransportForLocked(current)
+        val next = TransportPolicy.lowerThan(current) ?: return
+        baseTransport = next
+        if (next != ConnectionTransport.INTERNET) {
+            startLocalTransportLocked(core, next.toLinkKind())
+        } else {
+            lastInternetAttemptMs = null
+        }
+        publish()
+    }
+
+    private fun shouldAttemptInternet(): Boolean =
+        baseTransport == ConnectionTransport.INTERNET &&
+            TransportPolicy.retryDue(transportElapsedMs, lastInternetAttemptMs)
+
+    private fun stepProbeLocked(core: SessionCore) {
+        val base = baseTransport ?: return
+        if (probeTransport == null) {
+            if (!TransportPolicy.retryDue(transportElapsedMs, lastProbeRoundStartMs)) return
+            val candidates = TransportPolicy.higherThan(base)
+            if (candidates.isEmpty()) {
+                lastProbeRoundStartMs = transportElapsedMs
+                return
+            }
+            lastProbeRoundStartMs = transportElapsedMs
+            startNextProbeLocked(core, candidates, 0)
+            return
+        }
+        val probe = probeTransport ?: return
+        val kind = probe.toLinkKind()
+        if (transportElapsedMs - probeStartedMs < TransportPolicy.probeWindowMs(kind)) return
+        stopLocalTransportForLocked(probe)
+        probeTransport = null
+        val nextCandidates = TransportPolicy.higherThan(base)
+        val probeIndex = nextCandidates.indexOf(probe)
+        if (probeIndex >= 0) {
+            startNextProbeLocked(core, nextCandidates, probeIndex + 1)
+        }
+        if (probeTransport == null) {
+            publish()
+        }
+    }
+
+    private fun startNextProbeLocked(
+        core: SessionCore,
+        candidates: List<ConnectionTransport>,
+        startIndex: Int,
+    ) {
+        var index = startIndex
+        while (index < candidates.size) {
+            val candidate = candidates[index++]
+            if (candidate == baseTransport) continue
+            if (candidate == ConnectionTransport.INTERNET) continue
+            if (startLocalTransportLocked(core, candidate.toLinkKind())) {
+                probeTransport = candidate
+                probeStartedMs = transportElapsedMs
+                publish()
+                return
+            }
+        }
+        probeTransport = null
+        publish()
+    }
+
     private companion object {
         const val TRIGGER_SCO_WAIT_MS = 8_000L
         const val PARTICIPANT_POLL_MS = 100L
         const val PARTICIPANT_NAME_GRACE_MS = 2_000L
         const val FALLBACK_POLL_MS = 250L
-        const val LOCAL_BLE_GRACE_MS = 8_000L
-        const val LOCAL_INTERNET_FALLBACK_MS = 15_000L
     }
 
     private fun stopSessionLocked() {
         announcementJob?.cancel()
         announcementJob = null
-        transportFallbackJob?.cancel()
-        transportFallbackJob = null
+        transportSupervisorJob?.cancel()
+        transportSupervisorJob = null
         participantPollJob?.cancel()
         participantPollJob = null
         participantGraceJobs.values.forEach { it.cancel() }
@@ -549,13 +654,16 @@ class SessionCoordinator(
         announcedParticipants.clear()
         queuedAnnouncements.clear()
         localAnnouncementPending = false
-        bleFallbackStarted = false
-        internetFallbackTriggered = false
         connectedTransports = emptySet()
         internetPairing?.close()
         internetPairing = null
-        adapters.forEach { runCatching { it.stop() } }
+        adapters.values.forEach { runCatching { it.stop() } }
         adapters.clear()
+        baseTransport = null
+        probeTransport = null
+        carrierVerified = false
+        lastProbeRoundStartMs = 0L
+        lastInternetAttemptMs = null
         activeCore?.let { runCatching { it.stop() } }
         activeCore = null
         activeGroupId = null

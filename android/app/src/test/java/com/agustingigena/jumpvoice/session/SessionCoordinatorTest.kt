@@ -48,6 +48,7 @@ private class FakeCore : SessionCore {
     var verifiedTransportValues: Set<ConnectionTransport> = emptySet()
     var internetStateValue = "none"
     var internetOffers = 0
+    var failInternetOffer = false
     var pairingTopicValue = ""
     override fun pairingTopic() = pairingTopicValue
     val muted = mutableListOf<Boolean>()
@@ -66,6 +67,7 @@ private class FakeCore : SessionCore {
     override fun internetState() = internetStateValue
     override fun startInternetOffer(): String {
         internetOffers += 1
+        if (failInternetOffer) error("internet unavailable")
         return "offer-code"
     }
     override fun stop() { stopped = true }
@@ -154,6 +156,7 @@ private class RecordingPairingSignalClient : PairingSignalClient {
 private class FakeTransportFactory : TransportFactory {
     val adapters = mutableListOf<TransportAdapter>()
     val startedKinds = mutableListOf<LinkKind>()
+    val stoppedKinds = mutableListOf<LinkKind>()
     override fun create(kind: LinkKind): TransportAdapter {
         val adapter = object : TransportAdapter {
             override val kind = kind
@@ -164,7 +167,10 @@ private class FakeTransportFactory : TransportFactory {
                 startedKinds += kind
                 onState(TransportState.ACTIVE)
             }
-            override fun stop() { stopped = true }
+            override fun stop() {
+                stopped = true
+                stoppedKinds += kind
+            }
         }
         adapters += adapter
         return adapter
@@ -550,58 +556,92 @@ class SessionCoordinatorTest {
     }
 
     @Test
-    fun fallbackStartsBluetoothAfterGraceWithoutLocalLink() = runTest {
+    fun soloSessionStaysActiveWithoutPeersOrFailure() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(LOCAL_BLE_GRACE_MS)
+        advanceTimeBy(120_000L)
         runCurrent()
-        assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.startedKinds)
-        assertEquals(listOf(TransportFallback.TO_BLUETOOTH), f.cue.fallbackEvents)
-        assertEquals(TransportFallback.TO_BLUETOOTH, f.coordinator.status.value.transportFallback)
+        assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
+        assertTrue(f.coordinator.status.value.connectedTransports.isEmpty())
+        assertTrue(f.notifications.events.none { it.startsWith("stopped:") })
+        assertFalse(f.notifications.events.any { it.contains("START_FAILED") })
     }
 
     @Test
-    fun localLinkClearsFallbackNotice() = runTest {
+    fun initialSoloSequenceUsesOneCarrierAtATime() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(LOCAL_BLE_GRACE_MS)
         runCurrent()
-        assertEquals(TransportFallback.TO_BLUETOOTH, f.coordinator.status.value.transportFallback)
-        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.BLE_L2CAP)
+        assertEquals(listOf(LinkKind.WIFI_DIRECT), f.transports.startedKinds)
+        advanceTimeBy(LOCAL_BLE_GRACE_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.startedKinds)
+        assertEquals(listOf(LinkKind.WIFI_DIRECT), f.transports.stoppedKinds)
+        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS - LOCAL_BLE_GRACE_MS + FALLBACK_POLL_MS)
+        runCurrent()
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.stoppedKinds)
+        assertTrue(f.coordinator.status.value.connectedTransports.isEmpty())
+    }
+
+    @Test
+    fun internetCarrierProbesWifiWithoutStoppingInternet() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(30_000L + FALLBACK_POLL_MS)
+        runCurrent()
+        assertTrue(LinkKind.WIFI_DIRECT in f.transports.startedKinds)
+        assertEquals(setOf(ConnectionTransport.INTERNET), f.coordinator.status.value.connectedTransports)
+        assertFalse(LinkKind.BLE_L2CAP in f.transports.startedKinds)
+    }
+
+    @Test
+    fun verifiedWifiCandidatePromotesAndStopsInternet() = runTest {
+        val f = Fixture(this)
+        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
+        assertTrue(f.coordinator.startManualSession())
+        advanceTimeBy(30_000L + FALLBACK_POLL_MS)
+        runCurrent()
+        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.WIFI_DIRECT)
         advanceTimeBy(FALLBACK_POLL_MS)
         runCurrent()
+        assertEquals(setOf(ConnectionTransport.WIFI_DIRECT), f.coordinator.status.value.connectedTransports)
+        assertTrue(LinkKind.WIFI_DIRECT in f.transports.startedKinds)
+        assertEquals(ConnectionTransport.WIFI_DIRECT, TransportPolicy.highest(f.coordinator.status.value.connectedTransports))
         assertEquals(null, f.coordinator.status.value.transportFallback)
     }
 
     @Test
-    fun activeInternetLinkIsNotReplacedByAutomaticFallback() = runTest {
+    fun unverifiedProbeIsStoppedAfterWindowAndKeepsInternet() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
-        f.cores.core.internetStateValue = "connecting"
         f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
+        advanceTimeBy(30_000L + TransportPolicy.WIFI_PROBE_MS + FALLBACK_POLL_MS)
         runCurrent()
-        assertEquals(0, f.cores.core.internetOffers)
-        assertFalse(f.cue.fallbackEvents.contains(TransportFallback.TO_INTERNET))
-        assertTrue(f.coordinator.status.value.transportFallback != TransportFallback.TO_INTERNET)
+        assertEquals(setOf(ConnectionTransport.INTERNET), f.coordinator.status.value.connectedTransports)
+        assertTrue(LinkKind.WIFI_DIRECT in f.transports.stoppedKinds)
     }
 
     @Test
-    fun bluetoothFallbackStartsEvenWhenInternetConnectedWithoutLocalLink() = runTest {
+    fun internetOfferFailureIsRetriedOnNextCycleWithoutStoppingSession() = runTest {
         val f = Fixture(this)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
-        f.cores.core.internetStateValue = "connected"
-        f.cores.core.verifiedTransportValues = setOf(ConnectionTransport.INTERNET)
+        f.cores.core.failInternetOffer = true
         assertTrue(f.coordinator.startManualSession())
         advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()
-        assertEquals(listOf(LinkKind.WIFI_DIRECT, LinkKind.BLE_L2CAP), f.transports.startedKinds)
-        assertEquals(0, f.cores.core.internetOffers)
-        assertEquals(TransportFallback.TO_BLUETOOTH, f.coordinator.status.value.transportFallback)
-        assertFalse(f.cue.fallbackEvents.contains(TransportFallback.TO_INTERNET))
+        assertEquals(1, f.cores.core.internetOffers)
+        assertEquals(SessionPhase.ACTIVE, f.coordinator.status.value.phase)
+        f.cores.core.failInternetOffer = false
+        advanceTimeBy(30_000L)
+        runCurrent()
+        assertEquals(2, f.cores.core.internetOffers)
     }
 
     @Test
@@ -621,24 +661,13 @@ class SessionCoordinatorTest {
     }
 
     @Test
-    fun fallbackStartsInternetOnceAutomatically() = runTest {
-        val f = Fixture(this)
-        f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
-        assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS)
-        runCurrent()
-        assertEquals(1, f.cores.core.internetOffers)
-        assertEquals(TransportFallback.TO_INTERNET, f.coordinator.status.value.transportFallback)
-    }
-
-    @Test
     fun internetFallbackStartsAutomaticPairing() = runTest {
         val signal = RecordingPairingSignalClient()
         val f = Fixture(this, pairingSignalClient = signal)
         f.groups.saved = SavedGroup("g1", "jv1.test", "Ruta Norte")
         f.cores.core.pairingTopicValue = "pairing-topic"
         assertTrue(f.coordinator.startManualSession())
-        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS)
+        advanceTimeBy(LOCAL_INTERNET_FALLBACK_MS + FALLBACK_POLL_MS)
         runCurrent()
         assertEquals(1, f.cores.core.internetOffers)
         assertEquals(listOf("pairing-topic"), signal.subscribed)
@@ -665,7 +694,6 @@ class SessionCoordinatorTest {
         assertTrue(f.coordinator.startManualSession())
         runCurrent()
         assertEquals(listOf(LinkKind.BLE_L2CAP), f.transports.startedKinds)
-        assertEquals(listOf(TransportFallback.TO_BLUETOOTH), f.cue.fallbackEvents)
     }
 
     private companion object {
