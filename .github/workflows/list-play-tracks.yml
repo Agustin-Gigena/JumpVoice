@@ -1,0 +1,55 @@
+name: List Google Play tracks
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  tracks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List tracks
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 -m pip install --quiet google-auth requests
+          python3 - <<'PY'
+          import json
+          import os
+          import requests
+          from google.auth.transport.requests import Request
+          from google.oauth2 import service_account
+
+          info = json.loads(os.environ["PLAY_SERVICE_ACCOUNT_JSON"])
+          creds = service_account.Credentials.from_service_account_info(
+              info,
+              scopes=["https://www.googleapis.com/auth/androidpublisher"],
+          )
+          creds.refresh(Request())
+          headers = {"Authorization": f"Bearer {creds.token}"}
+          base = (
+              "https://androidpublisher.googleapis.com/androidpublisher/v3/"
+              "applications/com.agustingigena.jumpvoice"
+          )
+          edit = requests.post(f"{base}/edits", headers=headers, timeout=30)
+          edit.raise_for_status()
+          edit_id = edit.json()["id"]
+          try:
+              response = requests.get(
+                  f"{base}/edits/{edit_id}/tracks", headers=headers, timeout=30
+              )
+              response.raise_for_status()
+              for track in response.json().get("tracks", []):
+                  releases = [
+                      {
+                          "name": release.get("name"),
+                          "versionCodes": release.get("versionCodes"),
+                          "status": release.get("status"),
+                      }
+                      for release in track.get("releases", [])
+                  ]
+                  print(track.get("track"), json.dumps(releases))
+          finally:
+              requests.delete(f"{base}/edits/{edit_id}", headers=headers, timeout=30)
+          PY
